@@ -17,7 +17,7 @@
 - Hash passwords using a modern password hashing algorithm (Argon2id or bcrypt with appropriate work factor).
 - Never store plaintext passwords or log credentials.
 - Use secure, HttpOnly, SameSite cookies for browser sessions where applicable; set `Secure` in production.
-- If Better Auth JWT plugin is enabled, use short-lived access tokens and revocable/rotating refresh sessions; validate issuer, audience, expiry and signature.
+- With the Better Auth JWT plugin, use short-lived JWTs for domain API access, validate signature, issuer, audience, expiry and subject, and obtain or renew tokens through Better Auth's session lifecycle. Do not build a separate custom refresh-token system.
 - OAuth Google login must validate provider tokens server-side and safely bind accounts.
 - Rate-limit login, registration, password reset and AI endpoints.
 - Use generic login/reset responses to reduce account enumeration.
@@ -96,6 +96,6 @@
 - [ ] Payment callbacks verified and idempotent.
 - [ ] MongoDB query inputs are validated/allowlisted.
 - [ ] Upload type/size checks work.
-- [ ] Auth cookies/refresh lifecycle tested.
+- [ ] Better Auth session/JWT renewal and cookie lifecycle tested.
 - [ ] CORS, CSRF and security headers configured.
 - [ ] Dependency audit and production configuration reviewed.

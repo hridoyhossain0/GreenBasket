@@ -14,6 +14,9 @@ A documentation-first project based on `Assignment-10_CAT_0007.pdf`. GreenBasket
 - **AI:** Google Gemini API
 - **Motion:** Framer Motion / Motion
 
+## PDF deviation/selection
+The assignment PDF mentions “SSLCommerz/STRIPE”. Stripe is not implemented; SSLCommerz is selected as the single online payment gateway per the locked stack, with Cash on Delivery also supported.
+
 ## Current repository state
 - `client/` — intentionally empty; no frontend application code yet.
 - `server/` — intentionally empty; no backend application code yet.
@@ -31,10 +34,13 @@ A documentation-first project based on `Assignment-10_CAT_0007.pdf`. GreenBasket
 
 ## Documentation
 - [PRD](docs/prd.md)
+- [Decisions](docs/decisions.md)
 - [Design](docs/design.md)
 - [User flows](docs/user-flows.md)
 - [Architecture](docs/architecture.md)
 - [API contract](docs/api.md)
+- [OpenAPI contract](docs/openapi.yaml)
+- [Error codes](docs/error-codes.md)
 - [Database](docs/database.md)
 - [Security](docs/security.md)
 - [Setup](docs/setup.md)
@@ -42,13 +48,15 @@ A documentation-first project based on `Assignment-10_CAT_0007.pdf`. GreenBasket
 - [Deployment](docs/deployment.md)
 
 ## Environment files
-Use `server/.env` for all secrets and database credentials. `client/.env.local` may contain only public frontend configuration such as the API/auth base URL and public Google OAuth client ID. Never expose MongoDB URI, `BETTER_AUTH_SECRET`, Gemini key or SSLCommerz store password to the browser.
+Use `server/.env` for all secrets and database credentials, including Google OAuth client credentials. `client/.env.local` may contain only public frontend configuration such as the API/auth base URL. Never expose MongoDB URI, `BETTER_AUTH_SECRET`, Google OAuth client secret, Gemini key or SSLCommerz store password to the browser.
 
 ## Live URL
-Not deployed yet.
+TODO: replace with the verified deployed site URL before submission.
 
-## npm packages
-Implementation packages are not installed yet. Planned core packages include `next`, `react`, `better-auth`, the Better Auth MongoDB adapter package, `mongodb`, `express`, `jose`, `typescript` and `framer-motion`. Confirm exact package names and versions against current official documentation when implementation begins. No ORM/ODM packages will be used.
+## npm packages used
+At submission, replace this section with the actual dependency lists from `client/package.json` and `server/package.json`, including exact versions where practical.
+
+Planned core packages (documentation-stage reference only): `next`, `react`, `better-auth`, the Better Auth MongoDB adapter package, `mongodb`, `express`, `jose`, `typescript` and `framer-motion`. No ORM/ODM packages will be used.
 
 ## Official integration references
 - Better Auth installation: https://better-auth.com/docs/installation
@@ -57,6 +65,16 @@ Implementation packages are not installed yet. Planned core packages include `ne
 - Better Auth Next.js integration: https://better-auth.com/docs/integrations/next
 - Better Auth JWT plugin: https://better-auth.com/docs/plugins/jwt
 - SSLCommerz developer documentation: https://developer.sslcommerz.com/doc/v4/
+
+## Submission readiness
+Before submission, verify this README contains the project name, purpose, verified live URL, key features and actual npm packages used. Also update the repository state section if `client/` and `server/` are no longer empty.
+
+Required links to add here and include in the submission form:
+- Live site: TODO
+- Server GitHub repository: TODO
+- Client GitHub repository: TODO
+
+Credentials required by the assignment (Admin and Store Manager email/password) must not be placed in this README, source code, `.env` files or Git history. Share them only through the assignment submission form or another secure channel. See `docs/deployment.md` §11.
 
 ## Source assignment
 `Assignment-10_CAT_0007.pdf` (13 pages), supplied with this project request.

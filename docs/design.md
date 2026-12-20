@@ -35,16 +35,23 @@ Spacing and layout:
 
 ## 3. Components
 
+### Authentication
+- Register page shows role selection for email/password registration: Customer or Store Manager. UI copy uses “Customer” consistently; the PDF term “Normal User” refers to the same role and is not shown as a separate option.
+- Google social sign-up always creates a Customer account and must not present or imply role selection; helper text should make this clear.
+
 ### Global
 - Public navbar, authenticated navbar, mobile navigation drawer, footer.
+- Cart icon remains visible with a dynamic cart count for Customers; for Store Manager/Admin it is non-actionable or hidden from the authenticated menu and shows a role-appropriate message if clicked.
 - Primary/secondary/tertiary buttons, icon button, form field, select, checkbox, toast, modal, confirmation dialog.
 - Skeleton blocks, spinner, empty state, error state, pagination.
 - Product card, category chip, price display, discount badge, stock indicator.
+- Add to Cart on featured/offer/shop cards is Customer-only: logged-out clicks redirect to Login with a safe return destination and complete the add after login; Store Manager/Admin see the action hidden or disabled with a role-appropriate message.
 - Avatar/profile menu, role-aware dashboard sidebar.
 
 ### Home
-- Hero carousel with three slides and accessible previous/next controls.
+- Hero carousel with three slides and accessible previous/next controls. Each hero Shop Now button opens `/shop` with no preset filter.
 - Featured product grid, offers grid, benefit cards, How It Works section, additional editorial/category section.
+- Special Offers Shop Now button opens `/shop` with the discount filter applied (for example `/shop?discounted=true`).
 - Ensure CTA labels are descriptive and clickable targets are accessible.
 
 ### Shop and product details
@@ -52,19 +59,26 @@ Spacing and layout:
 - Filter panel: category, availability, price range, discount/sort options as supported.
 - Active-filter chips and clear-all.
 - Product grid and pagination controls.
-- Details gallery, store summary, stock status, unit/price, quantity control and Add to Cart.
+- Shop shows a “No search results” empty state when search/filters return no products, with a clear-filters or browse-all action.
+- Details gallery, store summary, stock status, unit/price, quantity control and exactly one primary Add to Cart action.
 
 ### Dashboards
 - Shared shell with sidebar, topbar, profile control, responsive navigation.
+- Add Product form displays “Store Name” as a read-only, pre-filled field from the manager's assigned store; it is informational context, not an editable or client-authoritative input.
 - Metric cards sourced from API.
 - Charts with labels, legends and accessible tabular alternatives.
 - Data tables with loading, empty, error and pagination states.
+- Order-status badges and manager action buttons use the friendly UI labels from the mapping table in `user-flows.md` §4 (Pending, Confirmed, Processing, Ready for Delivery, Out for Delivery, Cancelled, Delivered); API/database values remain normalized enums.
 - Confirmation before destructive actions and explicit success/failure feedback.
 
 ### Customer checkout
-- Delivery information form with inline validation.
+- UI/menu label is “My Cart” (sentence case); the PDF label “MY Cart” is normalized for consistency. The dashboard route/menu entry must clearly read “My Cart”.
+- My Cart and Checkout are Customer-only; logged-out users are redirected to Login with a safe return destination, while Store Manager/Admin see a role-appropriate message and are redirected to their dashboard.
+- My Cart “Proceed to Checkout” opens the Checkout page only; it must not create an order or start payment.
+- Checkout page ordering: Delivery Address Form first, then Order Summary, then Payment Method and Place Order.
+- Delivery information form with inline validation; the address must be valid before Place Order is enabled.
 - Order summary showing subtotal, discount, delivery fee and payable total.
-- Payment method selection: COD / SSLCommerz.
+- Payment method selection: COD / SSLCommerz; a method must be selected before Place Order is enabled.
 - Clear order confirmation and payment result pages.
 
 ### AI assistant
@@ -91,9 +105,9 @@ Spacing and layout:
 
 | Area | Pages / views |
 |---|---|
-| Public | Home, Shop, Product Details, Login, Register, Forgot Password |
+| Public | Home, Shop, Product Details (auth-gated; redirects to Login), Login, Register, Forgot Password |
 | Shared | 404, Error, Loading, Payment Result |
-| Customer | Overview, Cart, Delivery/Checkout, My Orders, Profile, AI Assistant |
+| Customer | Overview, My Cart (normalized from PDF “MY Cart”), Delivery/Checkout, My Orders, Profile, AI Assistant |
 | Store Manager | Overview, My Store/Products, Add Product, Edit Product, Manage Orders, Profile |
 | Admin | Overview, Store Managers, Transactions, Profile |
 

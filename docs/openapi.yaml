@@ -1,0 +1,2379 @@
+openapi: 3.0.3
+info:
+  title: GreenBasket API
+  version: 1.0.0
+  description: |
+    Domain API contract for GreenBasket (Express + MongoDB Native Driver).
+
+    - Domain endpoints are under `/api/v1/*`.
+    - Better Auth owns `/api/auth/*` (mount path is on the Express server). Better Auth endpoint paths and payloads follow the installed Better Auth release and its official docs; they are intentionally not duplicated here.
+    - Protected domain endpoints use `Authorization: Bearer <Better Auth JWT>`.
+    - Success envelope: `{ "success": true, "data": ..., "meta": ... }`.
+    - Error envelope: `{ "success": false, "error": { "code", "message", "details", "requestId" } }`.
+    - Error codes are documented in `docs/error-codes.md`.
+    - All monetary values are integer BDT paisa (`*Minor`).
+    - One store per cart/checkout; one order per checkout; one payment attempt per order.
+  contact:
+    name: GreenBasket Engineering
+servers:
+  - url: http://localhost:5000
+    description: Local development Express server
+  - url: https://greenbasket.example.com
+    description: Production same-origin reverse proxy (replace with live domain)
+security:
+  - bearerAuth: []
+tags:
+  - name: Health
+  - name: Users
+  - name: Public Marketplace
+  - name: Cart
+  - name: Checkout
+  - name: Orders
+  - name: Customer
+  - name: Store Manager
+  - name: Admin
+  - name: Payments
+  - name: AI Assistant
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Application and database readiness
+      security: []
+      responses:
+        '200':
+          description: Service healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /api/v1/users/me:
+    get:
+      tags: [Users]
+      summary: Get current authenticated user profile and role
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    patch:
+      tags: [Users]
+      summary: Update own profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequest'
+      responses:
+        '200':
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/stores:
+    get:
+      tags: [Public Marketplace]
+      summary: List active stores
+      security: []
+      responses:
+        '200':
+          description: Active stores
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Store'
+
+  /api/v1/categories:
+    get:
+      tags: [Public Marketplace]
+      summary: List active categories
+      security: []
+      responses:
+        '200':
+          description: Active categories
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Category'
+
+  /api/v1/products:
+    get:
+      tags: [Public Marketplace]
+      summary: Search, filter, sort and paginate active products
+      security: []
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 120
+        - name: categoryId
+          in: query
+          schema:
+            $ref: '#/components/schemas/ObjectId'
+        - name: storeId
+          in: query
+          schema:
+            $ref: '#/components/schemas/ObjectId'
+        - name: minPriceMinor
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+        - name: maxPriceMinor
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+        - name: inStock
+          in: query
+          schema:
+            type: boolean
+        - name: discounted
+          in: query
+          schema:
+            type: boolean
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [newest, name_asc, price_asc, price_desc, discount_desc]
+            default: newest
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated products
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Product'
+                      meta:
+                        $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /api/v1/products/featured:
+    get:
+      tags: [Public Marketplace]
+      summary: List featured active products
+      security: []
+      responses:
+        '200':
+          description: Featured products
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Product'
+
+  /api/v1/products/offers:
+    get:
+      tags: [Public Marketplace]
+      summary: List active discounted products
+      security: []
+      responses:
+        '200':
+          description: Offer products
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Product'
+
+  /api/v1/products/{productId}:
+    get:
+      tags: [Public Marketplace]
+      summary: Product details (authentication required per assignment)
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      responses:
+        '200':
+          description: Product detail
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Product'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/cart:
+    get:
+      tags: [Cart]
+      summary: Get current customer cart
+      responses:
+        '200':
+          description: Cart
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Cart'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    delete:
+      tags: [Cart]
+      summary: Clear cart
+      responses:
+        '200':
+          description: Cleared cart
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Cart'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/cart/items:
+    post:
+      tags: [Cart]
+      summary: Add product to cart
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CartAddItemRequest'
+      responses:
+        '200':
+          description: Updated cart
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Cart'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/cart/items/{itemId}:
+    parameters:
+      - name: itemId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+    patch:
+      tags: [Cart]
+      summary: Update cart line quantity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CartUpdateItemRequest'
+      responses:
+        '200':
+          description: Updated cart
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Cart'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Cart]
+      summary: Remove cart line
+      responses:
+        '200':
+          description: Updated cart
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Cart'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/checkout/quote:
+    post:
+      tags: [Checkout]
+      summary: Validate cart and calculate authoritative server quote
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckoutQuoteRequest'
+      responses:
+        '200':
+          description: Checkout quote
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/CheckoutQuote'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/checkout/orders:
+    post:
+      tags: [Checkout]
+      summary: Create a store-scoped order from validated cart
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckoutOrderRequest'
+      responses:
+        '201':
+          description: Order created; cart cleared atomically
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/CheckoutOrderResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/orders/me:
+    get:
+      tags: [Orders]
+      summary: Get own order history
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Own orders
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Order'
+                      meta:
+                        $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/orders/{orderId}:
+    get:
+      tags: [Orders]
+      summary: Get authorized order detail
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      responses:
+        '200':
+          description: Order detail
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Order'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/orders/{orderId}/cancel:
+    post:
+      tags: [Orders]
+      summary: Cancel own eligible order
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      responses:
+        '200':
+          description: Cancelled order
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Order'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/customer/overview:
+    get:
+      tags: [Customer]
+      summary: Aggregated customer order metrics and recent orders
+      responses:
+        '200':
+          description: Customer overview
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/CustomerOverview'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/manager/overview:
+    get:
+      tags: [Store Manager]
+      summary: Aggregated assigned-store metrics
+      responses:
+        '200':
+          description: Manager overview
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ManagerOverview'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/manager/store:
+    get:
+      tags: [Store Manager]
+      summary: Get assigned store details
+      responses:
+        '200':
+          description: Assigned store
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Store'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/manager/products:
+    get:
+      tags: [Store Manager]
+      summary: List assigned-store products
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Assigned-store products
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Product'
+                      meta:
+                        $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Store Manager]
+      summary: Create product for assigned store
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductCreateRequest'
+      responses:
+        '201':
+          description: Created product
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Product'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/manager/products/{productId}:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+    patch:
+      tags: [Store Manager]
+      summary: Update owned product
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductUpdateRequest'
+      responses:
+        '200':
+          description: Updated product
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Product'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Store Manager]
+      summary: Archive/deactivate owned product (soft delete)
+      responses:
+        '200':
+          description: Product archived
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ArchiveResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/uploads/product-image:
+    post:
+      tags: [Store Manager]
+      summary: Upload validated product image
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Uploaded image metadata
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/UploadResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /api/v1/manager/orders:
+    get:
+      tags: [Store Manager]
+      summary: List assigned-store orders
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/OrderStatus'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Assigned-store orders
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Order'
+                      meta:
+                        $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/manager/orders/{orderId}/status:
+    patch:
+      tags: [Store Manager]
+      summary: Transition assigned-store order status
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderStatusUpdateRequest'
+      responses:
+        '200':
+          description: Updated order
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Order'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/admin/overview:
+    get:
+      tags: [Admin]
+      summary: Platform-wide aggregated metrics
+      responses:
+        '200':
+          description: Admin overview
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AdminOverview'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/admin/store-managers:
+    get:
+      tags: [Admin]
+      summary: List registered Store Managers
+      responses:
+        '200':
+          description: Store managers
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/admin/store-managers/{userId}/status:
+    patch:
+      tags: [Admin]
+      summary: Activate/deactivate/suspend a Store Manager
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/ObjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountStatusUpdateRequest'
+      responses:
+        '200':
+          description: Updated manager
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/admin/transactions:
+    get:
+      tags: [Admin]
+      summary: List/filter payment transactions
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/PaymentStatus'
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Transactions
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Transaction'
+                      meta:
+                        $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/admin/stores:
+    get:
+      tags: [Admin]
+      summary: List all stores
+      responses:
+        '200':
+          description: Stores
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Store'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Admin]
+      summary: Create store
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StoreCreateRequest'
+      responses:
+        '201':
+          description: Created store
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Store'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/admin/stores/{storeId}:
+    parameters:
+      - name: storeId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/ObjectId'
+    patch:
+      tags: [Admin]
+      summary: Update store details/status
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StoreUpdateRequest'
+      responses:
+        '200':
+          description: Updated store
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Store'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/admin/stores/{storeId}/manager:
+    patch:
+      tags: [Admin]
+      summary: Assign, reassign or unassign a Store Manager
+      parameters:
+        - name: storeId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/ObjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ManagerAssignmentRequest'
+      responses:
+        '200':
+          description: Updated store assignment
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Store'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/payments/sslcommerz/initiate:
+    post:
+      tags: [Payments]
+      summary: Start SSLCommerz hosted checkout for a pending order
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentInitiateRequest'
+      responses:
+        '201':
+          description: Gateway session created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/PaymentInitiation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /api/v1/payments/sslcommerz/success:
+    get:
+      tags: [Payments]
+      summary: SSLCommerz browser success redirect callback
+      security: []
+      description: Express accepts browser GET redirects with gateway query parameters, verifies them server-side, then redirects to the Next.js payment-result route.
+      responses:
+        '302':
+          description: Redirect to client payment result page
+          headers:
+            Location:
+              schema:
+                type: string
+              description: Next.js payment result URL
+    post:
+      tags: [Payments]
+      summary: SSLCommerz success callback
+      security: []
+      requestBody:
+        required: false
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SslcommerzCallbackPayload'
+      responses:
+        '302':
+          description: Verified callback redirects browser to client result page
+          headers:
+            Location:
+              schema:
+                type: string
+
+  /api/v1/payments/sslcommerz/fail:
+    get:
+      tags: [Payments]
+      summary: SSLCommerz browser fail redirect callback
+      security: []
+      responses:
+        '302':
+          description: Redirect to client failure result page
+          headers:
+            Location:
+              schema:
+                type: string
+    post:
+      tags: [Payments]
+      summary: SSLCommerz fail callback
+      security: []
+      requestBody:
+        required: false
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SslcommerzCallbackPayload'
+      responses:
+        '302':
+          description: Redirect to client failure result page
+          headers:
+            Location:
+              schema:
+                type: string
+
+  /api/v1/payments/sslcommerz/cancel:
+    get:
+      tags: [Payments]
+      summary: SSLCommerz browser cancel redirect callback
+      security: []
+      responses:
+        '302':
+          description: Redirect to client cancel result page
+          headers:
+            Location:
+              schema:
+                type: string
+    post:
+      tags: [Payments]
+      summary: SSLCommerz cancel callback
+      security: []
+      requestBody:
+        required: false
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SslcommerzCallbackPayload'
+      responses:
+        '302':
+          description: Redirect to client cancel result page
+          headers:
+            Location:
+              schema:
+                type: string
+
+  /api/v1/payments/sslcommerz/ipn:
+    post:
+      tags: [Payments]
+      summary: SSLCommerz server-to-server IPN (authoritative)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SslcommerzCallbackPayload'
+      responses:
+        '200':
+          description: IPN acknowledged (idempotent)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [received]
+                properties:
+                  received:
+                    type: boolean
+                    example: true
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /api/v1/payments/{paymentId}/status:
+    get:
+      tags: [Payments]
+      summary: Get authoritative payment state
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/ObjectId'
+      responses:
+        '200':
+          description: Payment state
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/PaymentSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/ai/grocery-assistant:
+    post:
+      tags: [AI Assistant]
+      summary: Grocery Q&A and catalogue-grounded suggestions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AIRequest'
+      responses:
+        '200':
+          description: Assistant reply with validated product references
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AIResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Short-lived Better Auth JWT issued from the Better Auth JWT plugin token endpoint.
+
+  parameters:
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 50
+        default: 12
+    ProductId:
+      name: productId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/ObjectId'
+    OrderId:
+      name: orderId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/ObjectId'
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Unique key for checkout/payment initiation; reused key with same payload returns same result, different payload returns 409.
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+
+  responses:
+    BadRequest:
+      description: Invalid request input
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Missing or invalid authentication
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: Authenticated but not allowed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Resource not found or not visible to actor
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: Business or state conflict
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    PayloadTooLarge:
+      description: Payload/file too large
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    RateLimited:
+      description: Rate limit exceeded
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    InternalServerError:
+      description: Unexpected server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ServiceUnavailable:
+      description: Dependency/service temporarily unavailable
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  schemas:
+    ObjectId:
+      type: string
+      pattern: '^[a-fA-F0-9]{24}$'
+      example: 507f1f77bcf86cd799439011
+
+    NullableObjectId:
+      type: string
+      pattern: '^[a-fA-F0-9]{24}$'
+      nullable: true
+      example: 507f1f77bcf86cd799439011
+
+    SuccessEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        data: {}
+        meta:
+          type: object
+          additionalProperties: true
+
+    ErrorResponse:
+      type: object
+      required: [success, error]
+      properties:
+        success:
+          type: boolean
+          enum: [false]
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              example: INSUFFICIENT_STOCK
+            message:
+              type: string
+            details:
+              type: object
+              additionalProperties: true
+            requestId:
+              type: string
+
+    PaginationMeta:
+      type: object
+      required: [page, limit, totalItems, totalPages]
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+        totalItems:
+          type: integer
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
+
+    Role:
+      type: string
+      enum: [CUSTOMER, STORE_MANAGER, ADMIN]
+
+    UserStatus:
+      type: string
+      enum: [ACTIVE, INACTIVE, SUSPENDED]
+
+    User:
+      type: object
+      required: [id, name, email, role, status, createdAt, updatedAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/ObjectId'
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        image:
+          type: string
+          nullable: true
+          format: uri
+        role:
+          $ref: '#/components/schemas/Role'
+        status:
+          $ref: '#/components/schemas/UserStatus'
+        assignedStoreId:
+          $ref: '#/components/schemas/NullableObjectId'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    UpdateProfileRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        image:
+          type: string
+          format: uri
+          nullable: true
+
+    AccountStatusUpdateRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: '#/components/schemas/UserStatus'
+
+    StoreStatus:
+      type: string
+      enum: [ACTIVE, INACTIVE]
+
+    Store:
+      type: object
+      required: [id, name, slug, address, contactNumber, status, createdAt, updatedAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/ObjectId'
+        name:
+          type: string
+        slug:
+          type: string
+        description:
+          type: string
+          nullable: true
+        address:
+          type: string
+        contactNumber:
+          type: string
+        managerId:
+          $ref: '#/components/schemas/NullableObjectId'
+        status:
+          $ref: '#/components/schemas/StoreStatus'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    StoreCreateRequest:
+      type: object
+      required: [name, slug, address, contactNumber]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        slug:
+          type: string
+          pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
+        description:
+          type: string
+        address:
+          type: string
+        contactNumber:
+          type: string
+        status:
+          $ref: '#/components/schemas/StoreStatus'
+
+    StoreUpdateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        slug:
+          type: string
+          pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
+        description:
+          type: string
+        address:
+          type: string
+        contactNumber:
+          type: string
+        status:
+          $ref: '#/components/schemas/StoreStatus'
+
+    ManagerAssignmentRequest:
+      type: object
+      required: [managerId]
+      properties:
+        managerId:
+          $ref: '#/components/schemas/NullableObjectId'
+
+    Category:
+      type: object
+      required: [id, name, slug, isActive]
+      properties:
+        id:
+          $ref: '#/components/schemas/ObjectId'
+        name:
+          type: string
+        slug:
+          type: string
+        description:
+          type: string
+          nullable: true
+        imageUrl:
+          type: string
+          format: uri
+          nullable: true
+        isActive:
+          type: boolean
+
+    ProductUnit:
+      type: string
+      enum: [kg, g, piece, pack, liter, ml, dozen, custom]
+
+    ProductImage:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri
+        storageKey:
+          type: string
+          nullable: true
+        altText:
+          type: string
+          nullable: true
+
+    Product:
+      type: object
+      required:
+        - id
+        - storeId
+        - categoryId
+        - name
+        - description
+        - image
+        - unit
+        - regularPriceMinor
+        - stockQuantity
+        - lowStockThreshold
+        - isActive
+        - isFeatured
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          $ref: '#/components/schemas/ObjectId'
+        storeId:
+          $ref: '#/components/schemas/ObjectId'
+        storeName:
+          type: string
+        categoryId:
+          $ref: '#/components/schemas/ObjectId'
+        categoryName:
+          type: string
+        name:
+          type: string
+        normalizedName:
+          type: string
+        description:
+          type: string
+        image:
+          $ref: '#/components/schemas/ProductImage'
+        unit:
+          $ref: '#/components/schemas/ProductUnit'
+        regularPriceMinor:
+          type: integer
+          minimum: 1
+        discountedPriceMinor:
+          type: integer
+          minimum: 1
+          nullable: true
+        stockQuantity:
+          type: integer
+          minimum: 0
+        lowStockThreshold:
+          type: integer
+          minimum: 0
+        availability:
+          type: string
+          enum: [IN_STOCK, LOW_STOCK, OUT_OF_STOCK]
+        isActive:
+          type: boolean
+        isFeatured:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ProductCreateRequest:
+      type: object
+      required: [categoryId, name, description, unit, regularPriceMinor, stockQuantity, image]
+      properties:
+        categoryId:
+          $ref: '#/components/schemas/ObjectId'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        description:
+          type: string
+          minLength: 1
+        image:
+          $ref: '#/components/schemas/ProductImage'
+        unit:
+          $ref: '#/components/schemas/ProductUnit'
+        regularPriceMinor:
+          type: integer
+          minimum: 1
+        discountedPriceMinor:
+          type: integer
+          minimum: 1
+          nullable: true
+        stockQuantity:
+          type: integer
+          minimum: 0
+        lowStockThreshold:
+          type: integer
+          minimum: 0
+          default: 5
+        isFeatured:
+          type: boolean
+          default: false
+
+    ProductUpdateRequest:
+      type: object
+      properties:
+        categoryId:
+          $ref: '#/components/schemas/ObjectId'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        description:
+          type: string
+          minLength: 1
+        image:
+          $ref: '#/components/schemas/ProductImage'
+        unit:
+          $ref: '#/components/schemas/ProductUnit'
+        regularPriceMinor:
+          type: integer
+          minimum: 1
+        discountedPriceMinor:
+          type: integer
+          minimum: 1
+          nullable: true
+        stockQuantity:
+          type: integer
+          minimum: 0
+        lowStockThreshold:
+          type: integer
+          minimum: 0
+        isActive:
+          type: boolean
+        isFeatured:
+          type: boolean
+
+    ArchiveResult:
+      type: object
+      required: [productId, archived]
+      properties:
+        productId:
+          $ref: '#/components/schemas/ObjectId'
+        archived:
+          type: boolean
+          enum: [true]
+
+    UploadResult:
+      type: object
+      required: [url, storageKey, mimeType, sizeBytes]
+      properties:
+        url:
+          type: string
+          format: uri
+        storageKey:
+          type: string
+        mimeType:
+          type: string
+          enum: [image/jpeg, image/png, image/webp]
+        sizeBytes:
+          type: integer
+          minimum: 1
+          maximum: 5242880
+        width:
+          type: integer
+        height:
+          type: integer
+
+    CartItem:
+      type: object
+      required:
+        - itemId
+        - productId
+        - productName
+        - imageUrl
+        - unit
+        - quantity
+        - unitPriceMinor
+        - lineTotalMinor
+        - stockQuantity
+      properties:
+        itemId:
+          type: string
+        productId:
+          $ref: '#/components/schemas/ObjectId'
+        productName:
+          type: string
+        imageUrl:
+          type: string
+          format: uri
+        unit:
+          $ref: '#/components/schemas/ProductUnit'
+        quantity:
+          type: integer
+          minimum: 1
+        regularPriceMinor:
+          type: integer
+        discountedPriceMinor:
+          type: integer
+          nullable: true
+        unitPriceMinor:
+          type: integer
+        lineTotalMinor:
+          type: integer
+        stockQuantity:
+          type: integer
+          minimum: 0
+
+    Cart:
+      type: object
+      required: [items, itemCount, subtotalMinor, discountMinor, updatedAt]
+      properties:
+        storeId:
+          $ref: '#/components/schemas/NullableObjectId'
+        storeName:
+          type: string
+          nullable: true
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CartItem'
+        itemCount:
+          type: integer
+          minimum: 0
+        subtotalMinor:
+          type: integer
+          minimum: 0
+        discountMinor:
+          type: integer
+          minimum: 0
+        updatedAt:
+          type: string
+          format: date-time
+
+    CartAddItemRequest:
+      type: object
+      required: [productId, quantity]
+      properties:
+        productId:
+          $ref: '#/components/schemas/ObjectId'
+        quantity:
+          type: integer
+          minimum: 1
+
+    CartUpdateItemRequest:
+      type: object
+      required: [quantity]
+      properties:
+        quantity:
+          type: integer
+          minimum: 1
+
+    DeliveryInput:
+      type: object
+      required: [customerName, contactNumber, address]
+      properties:
+        customerName:
+          type: string
+          minLength: 1
+          maxLength: 120
+        contactNumber:
+          type: string
+          minLength: 6
+          maxLength: 30
+        address:
+          type: string
+          minLength: 10
+          maxLength: 500
+
+    PaymentMethod:
+      type: string
+      enum: [COD, SSLCOMMERZ]
+
+    CheckoutQuoteRequest:
+      type: object
+      properties:
+        paymentMethod:
+          $ref: '#/components/schemas/PaymentMethod'
+
+    CheckoutQuote:
+      type: object
+      required: [currency, items, subtotalMinor, discountMinor, deliveryFeeMinor, totalMinor]
+      properties:
+        currency:
+          type: string
+          enum: [BDT]
+        storeId:
+          $ref: '#/components/schemas/ObjectId'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CartItem'
+        subtotalMinor:
+          type: integer
+          minimum: 0
+        discountMinor:
+          type: integer
+          minimum: 0
+        deliveryFeeMinor:
+          type: integer
+          minimum: 0
+        totalMinor:
+          type: integer
+          minimum: 0
+
+    CheckoutOrderRequest:
+      type: object
+      required: [delivery, paymentMethod]
+      properties:
+        delivery:
+          $ref: '#/components/schemas/DeliveryInput'
+        paymentMethod:
+          $ref: '#/components/schemas/PaymentMethod'
+
+    CheckoutOrderResult:
+      type: object
+      required: [order]
+      properties:
+        order:
+          $ref: '#/components/schemas/Order'
+        payment:
+          allOf:
+            - $ref: '#/components/schemas/PaymentSummary'
+          nullable: true
+
+    OrderStatus:
+      type: string
+      enum:
+        - PENDING
+        - CONFIRMED
+        - PROCESSING
+        - READY_FOR_DELIVERY
+        - OUT_FOR_DELIVERY
+        - DELIVERED
+        - CANCELLED
+        - REJECTED
+
+    OrderPaymentStatus:
+      type: string
+      enum: [UNPAID, PENDING, PAID, FAILED, CANCELLED, REFUNDED]
+
+    OrderItem:
+      type: object
+      required:
+        - productId
+        - productName
+        - imageUrl
+        - unit
+        - quantity
+        - unitPriceMinor
+        - lineSubtotalMinor
+        - discountMinor
+        - lineTotalMinor
+      properties:
+        productId:
+          $ref: '#/components/schemas/ObjectId'
+        productName:
+          type: string
+        imageUrl:
+          type: string
+          format: uri
+        unit:
+          $ref: '#/components/schemas/ProductUnit'
+        quantity:
+          type: integer
+          minimum: 1
+        unitPriceMinor:
+          type: integer
+        lineSubtotalMinor:
+          type: integer
+        discountMinor:
+          type: integer
+        lineTotalMinor:
+          type: integer
+
+    OrderStatusHistoryEntry:
+      type: object
+      required: [status, changedBy, changedAt]
+      properties:
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        changedBy:
+          type: string
+        changedAt:
+          type: string
+          format: date-time
+        note:
+          type: string
+          nullable: true
+
+    Order:
+      type: object
+      required:
+        - id
+        - orderNumber
+        - customerId
+        - storeId
+        - items
+        - delivery
+        - subtotalMinor
+        - discountMinor
+        - deliveryFeeMinor
+        - totalMinor
+        - paymentMethod
+        - paymentStatus
+        - status
+        - statusHistory
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          $ref: '#/components/schemas/ObjectId'
+        orderNumber:
+          type: string
+        checkoutGroupId:
+          type: string
+          nullable: true
+          description: Null in mandatory scope (one order per checkout).
+        customerId:
+          $ref: '#/components/schemas/ObjectId'
+        customerName:
+          type: string
+        storeId:
+          $ref: '#/components/schemas/ObjectId'
+        storeName:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderItem'
+        delivery:
+          $ref: '#/components/schemas/DeliveryInput'
+        subtotalMinor:
+          type: integer
+          minimum: 0
+        discountMinor:
+          type: integer
+          minimum: 0
+        deliveryFeeMinor:
+          type: integer
+          minimum: 0
+        totalMinor:
+          type: integer
+          minimum: 0
+        paymentMethod:
+          $ref: '#/components/schemas/PaymentMethod'
+        paymentStatus:
+          $ref: '#/components/schemas/OrderPaymentStatus'
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        statusHistory:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderStatusHistoryEntry'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        cancelledAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    OrderStatusUpdateRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        note:
+          type: string
+          maxLength: 500
+
+    PaymentStatus:
+      type: string
+      enum: [INITIATED, PENDING, PAID, FAILED, CANCELLED, REFUNDED]
+
+    PaymentSummary:
+      type: object
+      required: [id, orderId, customerId, gateway, transactionId, amountMinor, currency, status, createdAt, updatedAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/ObjectId'
+        orderId:
+          $ref: '#/components/schemas/ObjectId'
+        customerId:
+          $ref: '#/components/schemas/ObjectId'
+        gateway:
+          type: string
+          enum: [SSLCOMMERZ]
+        transactionId:
+          type: string
+        amountMinor:
+          type: integer
+          minimum: 0
+        currency:
+          type: string
+          enum: [BDT]
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
+        verifiedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    PaymentInitiateRequest:
+      type: object
+      required: [orderId]
+      properties:
+        orderId:
+          $ref: '#/components/schemas/ObjectId'
+
+    PaymentInitiation:
+      type: object
+      required: [paymentId, orderId, transactionId, gatewayPageUrl, amountMinor, currency, status]
+      properties:
+        paymentId:
+          $ref: '#/components/schemas/ObjectId'
+        orderId:
+          $ref: '#/components/schemas/ObjectId'
+        transactionId:
+          type: string
+        gatewayPageUrl:
+          type: string
+          format: uri
+        amountMinor:
+          type: integer
+          minimum: 0
+        currency:
+          type: string
+          enum: [BDT]
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
+
+    Transaction:
+      type: object
+      required: [paymentId, transactionId, orderId, orderNumber, customerId, amountMinor, currency, paymentStatus, createdAt]
+      properties:
+        paymentId:
+          $ref: '#/components/schemas/ObjectId'
+        transactionId:
+          type: string
+        orderId:
+          $ref: '#/components/schemas/ObjectId'
+        orderNumber:
+          type: string
+        customerId:
+          $ref: '#/components/schemas/ObjectId'
+        customerName:
+          type: string
+        customerEmail:
+          type: string
+          format: email
+        amountMinor:
+          type: integer
+          minimum: 0
+        currency:
+          type: string
+          enum: [BDT]
+        paymentStatus:
+          $ref: '#/components/schemas/PaymentStatus'
+        paymentMethod:
+          $ref: '#/components/schemas/PaymentMethod'
+        createdAt:
+          type: string
+          format: date-time
+        verifiedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    SslcommerzCallbackPayload:
+      type: object
+      additionalProperties:
+        type: string
+      properties:
+        tran_id:
+          type: string
+        val_id:
+          type: string
+        status:
+          type: string
+        amount:
+          type: string
+        currency:
+          type: string
+        store_id:
+          type: string
+      description: Raw gateway callback fields; server validates via SSLCommerz Transaction Validation API before changing state.
+
+    CustomerOverview:
+      type: object
+      required: [totalOrders, pendingOrders, completedOrders, cancelledOrders, recentOrders]
+      properties:
+        totalOrders:
+          type: integer
+          minimum: 0
+        pendingOrders:
+          type: integer
+          minimum: 0
+        completedOrders:
+          type: integer
+          minimum: 0
+        cancelledOrders:
+          type: integer
+          minimum: 0
+        recentOrders:
+          type: array
+          items:
+            $ref: '#/components/schemas/Order'
+
+    ManagerOverview:
+      type: object
+      required:
+        - totalProducts
+        - availableProducts
+        - lowStockProducts
+        - outOfStockProducts
+        - totalOrders
+        - pendingOrders
+        - completedOrders
+        - totalSalesMinor
+      properties:
+        storeId:
+          $ref: '#/components/schemas/ObjectId'
+        totalProducts:
+          type: integer
+          minimum: 0
+        availableProducts:
+          type: integer
+          minimum: 0
+        lowStockProducts:
+          type: integer
+          minimum: 0
+        outOfStockProducts:
+          type: integer
+          minimum: 0
+        totalOrders:
+          type: integer
+          minimum: 0
+        pendingOrders:
+          type: integer
+          minimum: 0
+        completedOrders:
+          type: integer
+          minimum: 0
+        totalSalesMinor:
+          type: integer
+          minimum: 0
+
+    AdminOverview:
+      type: object
+      required:
+        - totalCustomers
+        - totalStoreManagers
+        - totalStores
+        - totalProducts
+        - totalOrders
+        - pendingOrders
+        - deliveredOrders
+        - revenueMinor
+      properties:
+        totalCustomers:
+          type: integer
+          minimum: 0
+        totalStoreManagers:
+          type: integer
+          minimum: 0
+        totalStores:
+          type: integer
+          minimum: 0
+        totalProducts:
+          type: integer
+          minimum: 0
+        totalOrders:
+          type: integer
+          minimum: 0
+        pendingOrders:
+          type: integer
+          minimum: 0
+        deliveredOrders:
+          type: integer
+          minimum: 0
+        revenueMinor:
+          type: integer
+          minimum: 0
+
+    AIRequest:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        conversationId:
+          type: string
+          description: Optional client-side conversation identifier; not persisted server-side.
+
+    AIRecommendation:
+      type: object
+      required: [productId, reason]
+      properties:
+        productId:
+          $ref: '#/components/schemas/ObjectId'
+        reason:
+          type: string
+        product:
+          $ref: '#/components/schemas/Product'
+
+    AIResponse:
+      type: object
+      required: [answer, recommendations]
+      properties:
+        answer:
+          type: string
+        recommendations:
+          type: array
+          items:
+            $ref: '#/components/schemas/AIRecommendation'
+
+    HealthResponse:
+      type: object
+      required: [status, checks]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        checks:
+          type: object
+          properties:
+            database:
+              type: string
+              enum: [ok, down]

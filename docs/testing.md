@@ -42,6 +42,8 @@ Verify business correctness, security boundaries, responsive usability and produ
 - Add-to-cart rejects inactive product and invalid quantity.
 
 ### Cart and checkout
+- Logged-out cart/checkout access redirects to Login with a safe return destination.
+- Store Manager/Admin cart/checkout access is denied by the API and hidden/disabled in the UI with a role-appropriate message.
 - Increase/decrease/remove updates line and totals.
 - Quantity cannot be zero/negative or exceed stock.
 - Server recalculates current prices and discount.
@@ -70,8 +72,8 @@ Verify business correctness, security boundaries, responsive usability and produ
 
 ### Dashboards and analytics
 - Admin counts by role, store, product and order status match fixtures.
-- Revenue includes only verified successful payments.
-- Manager metrics are restricted to assigned store.
+- Revenue includes only verified PAID payments, excluding failed, cancelled, pending and refunded payments.
+- Manager metrics are restricted to assigned store; total sales includes only DELIVERED orders.
 - Low-stock threshold boundary tested.
 - Customer totals and recent orders are scoped to customer.
 - Empty datasets return zero/empty structures, not errors.
@@ -86,7 +88,9 @@ Verify business correctness, security boundaries, responsive usability and produ
 
 ### UX and accessibility
 - Loading/skeleton states appear during data fetch.
-- Empty states for all specified views.
+- Empty states for all specified views, including “No search results” on Shop with a clear-filters or browse-all recovery action.
+- Product details exposes exactly one primary Add to Cart action.
+- Hero Shop Now opens unfiltered Shop; Special Offers Shop Now opens Shop with the discount filter applied.
 - Error and 404 pages recover to a useful route.
 - Toasts communicate success/failure.
 - Keyboard navigation, focus, labels, contrast and reduced motion verified.

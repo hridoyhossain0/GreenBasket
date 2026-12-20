@@ -3,9 +3,17 @@
 > **Locked implementation stack (applies to this document):** Client = Next.js App Router + TypeScript; API = Express.js + TypeScript; authentication = Better Auth hosted by Express + Better Auth JWT plugin; database = MongoDB Atlas + official MongoDB Node.js Native Driver; no ORM/ODM; online payment = SSLCommerz; AI = Google Gemini API. Keep `client/` and `server/` separate.
 
 
-**Base path suggestion:** `/api/v1`  
-**Format:** JSON unless multipart upload or gateway protocol requires otherwise.  
-**Note:** This is a proposed API contract derived from the assignment; exact route naming may be adjusted consistently.
+**Base path:** `/api/v1`
+
+**Format:** JSON unless multipart upload or gateway protocol requires otherwise.
+
+**Machine-readable contract:** [`openapi.yaml`](openapi.yaml)
+
+**Error code reference:** [`error-codes.md`](error-codes.md)
+
+**Health endpoint:** Express exposes `GET /health` outside `/api/v1` for application/database readiness.
+
+**Note:** This document, `openapi.yaml` and `error-codes.md` describe the same contract and must be kept aligned.
 
 ## 1. Conventions
 - Use HTTPS in production.
@@ -37,7 +45,7 @@ Enable the Better Auth JWT plugin. The frontend obtains an API token from the Be
 | GET | `/users/me` | Authenticated JWT | Current application profile and role |
 | PATCH | `/users/me` | Authenticated JWT | Update own profile |
 
-Registration body: `name`, `email`, `photoUrl`, `password`, `role`. Server allowlist: `CUSTOMER`, `STORE_MANAGER`; public input cannot create `ADMIN`.
+Registration body: `name`, `email`, `photoUrl`, `password`, `role`. Server allowlist: `CUSTOMER`, `STORE_MANAGER`; public input cannot create `ADMIN`. UI copy uses “Customer” for `CUSTOMER`; the PDF term “Normal User” maps to the same role and is not a separate option.
 
 ## 3. Public marketplace
 
@@ -50,7 +58,7 @@ Registration body: `name`, `email`, `photoUrl`, `password`, `role`. Server allow
 | GET | `/products/featured` | Public | Featured products |
 | GET | `/products/offers` | Public | Active discounted products |
 
-Suggested product query parameters: `q`, `categoryId`, `storeId`, `minPrice`, `maxPrice`, `inStock`, `discounted`, `sort`, `page`, `limit`. Whitelist sort fields and cap `limit`.
+Product query parameters: `q`, `categoryId`, `storeId`, `minPriceMinor`, `maxPriceMinor`, `inStock`, `discounted`, `sort`, `page`, `limit`. Sort enum: `newest`, `name_asc`, `price_asc`, `price_desc`, `discount_desc`. Default `limit` 12, max 50. All price fields are integer BDT paisa (`*Minor`).
 
 ## 4. Cart and checkout
 
@@ -64,7 +72,9 @@ Suggested product query parameters: `q`, `categoryId`, `storeId`, `minPrice`, `m
 | POST | `/checkout/quote` | Customer | Validate cart and calculate server quote |
 | POST | `/checkout/orders` | Customer | Create order(s) from validated cart |
 
-Checkout request includes delivery `customerName`, `contactNumber`, `address`, and payment method `COD` or `SSLCOMMERZ`. The server calculates all monetary fields and returns order identifiers and payment next-step data.
+Cart line endpoints use the stable `itemId` returned by `GET /cart`; each product appears at most once in a cart. Checkout request includes delivery `customerName`, `contactNumber`, `address`, and payment method `COD` or `SSLCOMMERZ`. The server calculates all monetary fields and returns order identifiers and payment next-step data. The client's Cart “Proceed to Checkout” action only opens the Checkout UI; `POST /checkout/orders` must be called only after the delivery address is valid and a payment method is selected. `POST /checkout/quote` refreshes the authoritative summary while the customer reviews it.
+
+All `/cart/*` and `/checkout/*` endpoints are Customer-only. Unauthenticated requests are rejected with `401 UNAUTHENTICATED`; authenticated Store Managers and Admins are rejected with `403 FORBIDDEN` and must never be able to create, read, mutate or check out a cart. The UI mirrors this rule: cart/checkout actions are hidden or disabled for non-Customer authenticated roles with a role-appropriate message; direct navigation to Customer-only cart/checkout routes redirects users to their role-appropriate dashboard.
 
 ## 5. Orders
 
@@ -76,7 +86,13 @@ Checkout request includes delivery `customerName`, `contactNumber`, `address`, a
 | GET | `/manager/orders` | Store Manager | Assigned-store orders |
 | PATCH | `/manager/orders/:orderId/status` | Assigned Store Manager | Transition order status |
 
-Status update body: `{ "status": "CONFIRMED" }`. Server enforces state transition and store ownership.
+Status update body: `{ "status": "CONFIRMED" }`. Server enforces state transition and store ownership. For COD orders, transitioning to `DELIVERED` also records payment status `PAID` in the same transition.
+
+### Customer dashboard
+
+| Method | Endpoint | Access | Purpose |
+|---|---|---|---|
+| GET | `/customer/overview` | Customer | Aggregated own order counts and recent orders |
 
 ## 6. Store Manager
 
@@ -87,10 +103,10 @@ Status update body: `{ "status": "CONFIRMED" }`. Server enforces state transitio
 | GET | `/manager/products` | Store Manager | Assigned-store products |
 | POST | `/manager/products` | Store Manager | Create product |
 | PATCH | `/manager/products/:productId` | Store Manager | Update owned product |
-| DELETE | `/manager/products/:productId` | Store Manager | Delete/archive owned product |
+| DELETE | `/manager/products/:productId` | Store Manager | Archive/deactivate owned product (soft delete) |
 | POST | `/uploads/product-image` | Store Manager | Upload validated product image |
 
-Product create/update fields: category, name, description, unit, regularPrice, optional discountedPrice, stockQuantity, image reference. Store ownership comes from authenticated manager assignment, not request body.
+Product create/update fields: categoryId, name, description, unit, regularPriceMinor, optional discountedPriceMinor, stockQuantity, optional lowStockThreshold, image reference. Store ownership comes from authenticated manager assignment, not request body. `DELETE` is a soft archive (`isActive: false`); products referenced by orders are never hard-deleted.
 
 ## 7. Admin
 
@@ -98,12 +114,18 @@ Product create/update fields: category, name, description, unit, regularPrice, o
 |---|---|---|---|
 | GET | `/admin/overview` | Admin | Platform aggregation |
 | GET | `/admin/store-managers` | Admin | List managers |
-| PATCH | `/admin/store-managers/:userId/status` | Admin | Activate/deactivate manager |
+| PATCH | `/admin/store-managers/:userId/status` | Admin | Activate/deactivate/suspend manager |
 | GET | `/admin/transactions` | Admin | Transaction list/filter |
-| GET | `/admin/profile` | Admin | Admin profile |
-| PATCH | `/admin/profile` | Admin | Update admin profile |
+| GET | `/admin/stores` | Admin | List all stores |
+| POST | `/admin/stores` | Admin | Create store |
+| PATCH | `/admin/stores/:storeId` | Admin | Update store details/status |
+| PATCH | `/admin/stores/:storeId/manager` | Admin | Assign/reassign/unassign manager |
 
-Transactions query: `status`, `page`, `limit`, optional date range. Store creation/assignment endpoints may be added because store assignment is a prerequisite, though the PDF does not prescribe their exact interface.
+Admin status actions must support the assignment-required activate/deactivate behavior (`ACTIVE` / `INACTIVE`). `SUSPENDED` is an internal/admin extension for exceptional enforcement only; it does not replace or remove activate/deactivate support.
+
+All authenticated roles, including Admin, use `/users/me` for viewing and updating their own profile.
+
+Transactions query: `status`, `page`, `limit`, optional date range. Store creation/assignment follows `decisions.md` §3; one store per manager, and `stores.managerId` is canonical.
 
 ## 8. Payments (SSLCommerz only)
 
@@ -131,10 +153,10 @@ Request: `{ "message": "...", "conversationId": "optional" }`. Response may incl
 - `GET /manager/overview`
 - `GET /customer/overview`
 
-All endpoints use MongoDB aggregation and actor scoping. Revenue must include only successful/verified payments, with documented treatment of refunds if implemented.
+All endpoints use MongoDB aggregation and actor scoping. Dashboard metric definitions (pending/completed orders, cancelled count, manager total sales and verified revenue) are specified in `database.md` §6.
 
 ## 11. Status and error semantics
-Use appropriate HTTP codes: 400 invalid input, 401 unauthenticated, 403 unauthorized, 404 absent/not visible resource, 409 conflict/stock or state conflict, 422 semantic validation, 429 rate limit, 500 unexpected server error, 503 dependency unavailable. Avoid leaking whether a protected resource exists when that would expose sensitive data.
+Use appropriate HTTP codes: 400 invalid input, 401 unauthenticated, 403 unauthorized, 404 absent/not visible resource, 405 method not allowed, 409 conflict/stock or state conflict, 413 payload too large, 415 unsupported media type, 422 semantic validation, 429 rate limit, 500 unexpected server error, 502 invalid upstream/gateway response, 503 dependency unavailable. Stable error codes are listed in `error-codes.md`. Avoid leaking whether a protected resource exists when that would expose sensitive data.
 
 
 ### SSLCommerz implementation contract

@@ -50,25 +50,15 @@ Application Server (API)
 
 Better Auth's adapter is required for Better Auth's own user/session/account/verification/JWKS persistence; it does not authorize adding Prisma, Mongoose or another ORM/ODM to the project. Domain repositories use `MongoClient`, `Db`, `Collection` and native aggregation pipelines directly.
 
-## 3.1 Suggested supporting libraries
+## 3.1 Supporting libraries and implementation choices
+The fixed boundaries in section 3 are locked for this project. Supporting choices include:
 - `better-auth` and the currently documented Better Auth MongoDB adapter package.
 - `mongodb` for application repositories.
 - `jose` for Express-side JWT verification against JWKS.
 - Express middleware for CORS, security headers, rate limiting, multipart uploads and validation as selected during implementation.
-
-## 3.2 Suggested technology boundaries
-The assignment explicitly requires MongoDB and Gemini, and allows Better Auth with the JWT plugin. Exact framework choices are implementation decisions. A practical implementation can use:
-- Client: Next.js App Router with TypeScript.
-- Server: Express.js on Node.js with TypeScript.
-- Database: MongoDB Atlas using the official MongoDB Node.js Native Driver; no ORM or ODM.
-- Authentication: Better Auth with the JWT plugin/session implementation.
-- Validation: shared schema library or server-owned validation schemas.
+- Validation: a shared schema library or server-owned validation schemas.
 - Motion: Framer Motion / Motion.
-- Payment: SSLCommerz only.
-- AI: Google Gemini API.
-- Image storage: managed object storage; avoid storing large binary images directly in product documents.
-
-Do not interpret this suggested stack as a requirement stated by the PDF.
+- Image storage: managed object storage; avoid storing large binary images directly in product documents. The provider is selected during implementation and documented in `setup.md` and `deployment.md`.
 
 ## 4. Authentication deployment boundary
 Better Auth is instantiated once in the Express server and uses the MongoDB adapter against the same MongoDB Atlas deployment. Mount the Better Auth catch-all handler at `/api/auth/*` in Express **before** `express.json()`/body-parsing middleware, following the current Better Auth Express integration instructions. Next.js uses the Better Auth client pointed at the Express auth origin.
@@ -89,6 +79,7 @@ Recommended deployment: expose a same-site API/auth origin or reverse-proxy `/ap
 - `orders`: checkout, order history, cancellation and lifecycle transitions.
 - `payments`: gateway session, callbacks/IPN, transaction history and verification.
 - `analytics`: role-specific MongoDB aggregation.
+- `audit`: append-only audit logging for manager status changes, product changes, order transitions and payment events.
 - `ai-assistant`: Gemini prompt orchestration and catalogue grounding.
 - `uploads`: image upload validation and storage integration.
 - `health`: readiness/liveness checks.
@@ -104,21 +95,17 @@ Each module should own its route/controller, validation, service and repository/
 - Uploaded files are untrusted; validate MIME/type, size and content and store outside executable web roots.
 
 ## 7. Multi-store order model
-The PDF describes orders being received by the selected Store Manager but does not explicitly define whether one cart can contain products from multiple stores. Recommended simplest policy: restrict a cart/checkout to one store per order, or split a multi-store checkout into one child order per store under a checkout group. Decide before schema implementation. The API and database documents describe a model that can support store-scoped order items.
+Locked in `decisions.md` §4: one store per cart and checkout. Adding a product from another store is rejected; one checkout creates one store-scoped order and one payment attempt.
 
 ## 8. Inventory consistency
-Choose a single stock policy:
-- Reserve stock during order creation with atomic conditional updates; release on expiry/cancel/failure; or
-- Decrement only when order is confirmed/paid, with clear oversell handling.
-
-Use atomic conditional updates or transactions where supported. Prevent `availableStock` from going negative. Payment callbacks and order creation must be idempotent.
+Locked in `decisions.md` §5: reserve/decrement stock atomically at order creation in a MongoDB transaction using conditional updates, release stock exactly once on cancellation/rejection/payment failure/timeout, and never allow stock to go negative. Payment callbacks and order creation must be idempotent.
 
 ## 9. Analytics
 Use MongoDB aggregation pipelines for admin, manager and customer dashboards:
 - Admin: counts by role, stores, products, orders by status, successful payment revenue.
 - Manager: assigned-store product stock bands, order counts and sales.
 - Customer: own order counts by status and recent orders.
-All pipelines must scope data to the authenticated actor before grouping.
+Metric definitions for pending/completed/cancelled orders, manager total sales and verified revenue are specified in `database.md` §6. All pipelines must scope data to the authenticated actor before grouping.
 
 ## 10. Reliability and observability
 - Central error handler with stable error codes and request correlation ID.
@@ -129,5 +116,5 @@ All pipelines must scope data to the authenticated actor before grouping.
 - Metrics for API latency, error rates, payment outcomes and Gemini quota/errors.
 - Backups and restore procedure for MongoDB.
 
-## 11. Architecture decisions to record
-Before coding, confirm: framework/runtime versions, auth choice, cookie/token model, MongoDB deployment/transactions, image storage provider, SSLCommerz sandbox/live credentials, multi-store cart policy, inventory reservation policy, delivery fee rules, low-stock threshold and store assignment workflow.
+## 11. Architecture decisions
+All implementation decisions (runtime/packages, auth/cookies, deployment topology, store assignment, cart/inventory rules, delivery fee, low-stock threshold, cancellation/refund policy, uploads, search, AI limits and metrics) are locked in `decisions.md`. Any change requires updating `decisions.md` and affected specifications before implementation.

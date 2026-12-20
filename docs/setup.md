@@ -12,11 +12,11 @@ This document defines the setup contract. `client/` and `server/` are intentiona
 - MongoDB Atlas; official `mongodb` Node.js driver. No ORM/ODM.
 - SSLCommerz sandbox merchant account; Google AI Studio Gemini API key.
 
-Install supported Node.js LTS, Git and a single package manager (npm or pnpm; choose and pin one).
+Install Node.js 22 LTS, Git and npm (locked in `decisions.md`).
 
 ## 1.1 Prerequisites
 Install supported versions of:
-- Node.js LTS and npm/pnpm (choose one package manager and pin it).
+- Node.js 22 LTS and npm with committed `package-lock.json` files.
 - Git.
 - MongoDB local replica set or MongoDB Atlas project.
 - Google AI Studio Gemini API key.
@@ -59,6 +59,17 @@ UPLOAD_PROVIDER=
 UPLOAD_BUCKET=
 UPLOAD_ACCESS_KEY=
 UPLOAD_SECRET_KEY=
+UPLOAD_ENDPOINT=
+UPLOAD_PUBLIC_BASE_URL=
+SMTP_HOST=
+SMTP_PORT=
+SMTP_USER=
+SMTP_PASSWORD=
+EMAIL_FROM=
+DELIVERY_FEE_MINOR=6000
+FREE_DELIVERY_THRESHOLD_MINOR=100000
+PAYMENT_PENDING_TIMEOUT_MINUTES=30
+GEMINI_MODEL=
 ```
 Do not copy real credentials into documentation, screenshots, client variables or Git.
 
@@ -85,7 +96,7 @@ Only variables intentionally prefixed for browser exposure may be public. Never 
 - Image storage: configure private write credentials and safe public/read delivery policy.
 
 ## 6. Recommended implementation order
-1. Confirm framework versions and package manager.
+1. Initialize manifests with pinned versions and npm per `decisions.md`.
 2. Implement server configuration, database connection, health route and error handling.
 3. Implement auth and role/resource authorization.
 4. Implement stores/categories/products and seed data.

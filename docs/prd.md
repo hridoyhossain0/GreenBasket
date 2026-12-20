@@ -24,11 +24,13 @@ GreenBasket is an online grocery marketplace connecting customers with grocery s
 
 | Role | Primary capabilities |
 |---|---|
-| Customer / Normal User | Browse and search products, view product details, cart, checkout, pay, view/cancel eligible orders, track status, manage profile, use AI assistant |
+| Customer | Browse and search products, view product details, cart, checkout, pay, view/cancel eligible orders, track status, manage profile, use AI assistant. This is the UI label for the PDF's “Normal User” role. |
 | Store Manager | Manage only the assigned store; manage products/inventory, incoming orders and own profile |
 | Admin | Platform-wide overview, manage store managers (activate/deactivate), view transactions, manage own profile; platform administration |
 
-**Critical authorization rule:** A Store Manager must only access and modify resources belonging to their assigned store. Role selection at registration may offer Customer or Store Manager as required by the assignment, but privileged Admin creation must be controlled outside public registration (seeded/admin-provisioned).
+**Role label convention:** UI copy uses “Customer” consistently. “Normal User” is only the PDF term mapped to the Customer role; it is not a separate role or selectable option.
+
+**Critical authorization rule:** A Store Manager must only access and modify resources belonging to their assigned store. Role selection at registration offers Customer or Store Manager, but privileged Admin creation must be controlled outside public registration (seeded/admin-provisioned).
 
 ## 4. Functional requirements
 
@@ -40,9 +42,9 @@ GreenBasket is an online grocery marketplace connecting customers with grocery s
 - Responsive footer on public-facing pages.
 
 ### 4.2 Home page
-- Three grocery-themed hero slides; each has heading, description, Shop Now CTA and smooth transition.
+- Three grocery-themed hero slides; each has heading, description, Shop Now CTA and smooth transition. All hero Shop Now buttons navigate to the Shop page with no preset filter (`/shop`).
 - Dynamic featured products showing image, name, store, category, unit, price, discount, availability and Add to Cart.
-- Special Offers section for active discounts, original/discounted price, discount information and Shop Now.
+- Special Offers section for active discounts, original/discounted price, discount information and Shop Now. The Special Offers Shop Now button navigates to the Shop page with the discount filter applied (for example `/shop?discounted=true`).
 - Benefits: fresh and quality products, affordable prices, fast home delivery, secure payment.
 - At least two additional meaningful sections (recommended: How It Works; Popular Categories; Customer Trust/Delivery Coverage).
 - Motion/Framer Motion animations for viewport entry and subtle hover; respect reduced-motion preferences.
@@ -52,13 +54,14 @@ GreenBasket is an online grocery marketplace connecting customers with grocery s
 - Category filter, advanced search/filter challenge, pagination challenge.
 - Cards show image, name, category, unit, price, discount and availability; View Details opens details route.
 - Product detail shows full image, name, category, description, unit, regular/discounted price, stock and store information.
+- The product details page has exactly one primary Add to Cart action, placed with the quantity control. Card-level Add to Cart buttons remain only on Home/Shop product cards; the PDF's plural wording is treated as wording noise, not a requirement for multiple detail-page buttons.
 - Assignment says unauthenticated visitors are redirected to Login before product details; after login, return to the intended product details route. Implement this literally unless product owner/assessor clarifies otherwise.
-- Add to Cart updates persistent cart state and navbar count.
+- Add to Cart updates persistent cart state and navbar count. Cart mutations are Customer-only; logged-out users are redirected to Login with a safe return destination and complete the add after login, while Store Manager/Admin see the action hidden or disabled.
 
 ### 4.4 Authentication
 - Email/password login, Forgot Password entry point, login submit and toast errors.
 - Google social login.
-- Registration fields: name, email, photo URL, password, role (Store Manager or Normal User).
+- Registration fields: name, email, photo URL, password, role (Store Manager or Customer; Customer is the PDF's “Normal User”).
 - Password: minimum 6 characters, at least one uppercase and one lowercase letter; show inline validation and block invalid submission.
 - Successful registration redirects to Login.
 - Login redirects to intended route or role-appropriate dashboard.
@@ -67,9 +70,10 @@ GreenBasket is an online grocery marketplace connecting customers with grocery s
 ### 4.5 Admin dashboard
 Dynamic overview metrics:
 - Total Customers, Store Managers, Stores, Products, Orders, Pending Orders, Delivered Orders, Revenue from successful payments.
-- List registered Store Managers; activate/deactivate accounts.
+- List registered Store Managers; activate/deactivate accounts. `SUSPENDED` may exist as an internal/admin extension, but the PDF-required activate/deactivate behavior remains supported.
 - View transactions with transaction ID, order number, customer, amount, payment status; filter by payment status.
 - View/update own profile.
+- Metric definitions for pending/completed orders, total sales and verified revenue are specified in `database.md` §6.
 
 ### 4.6 Store Manager dashboard
 Dynamic overview:
@@ -77,15 +81,15 @@ Dynamic overview:
 - Total, pending and completed orders.
 - Total sales.
 - My Store: list products; edit/delete; refresh list after mutation.
-- Add Product: upload image, choose category, store name, name, description, price, unit, optional discounted price and stock quantity.
+- Add Product: upload image, choose category, enter name, description, price, unit, optional discounted price and stock quantity. The PDF field “Store Name” is displayed as a read-only, pre-filled value from the authenticated manager's assigned store; it is informative only and is never accepted as client-authoritative input. Ownership is derived server-side from the authenticated manager account, not selected or overridden in the form.
 - Manage incoming orders for assigned store; display order number, customer, date, total, payment status and order status.
 - Support assignment statuses: pending, confirm, cancel, Ready for Delivery, Out for Delivery; the assignment also refers to Processing. Normalize the lifecycle in `user-flows.md` and document mapping.
 - View/update own profile.
 
 ### 4.7 Customer dashboard
 - Dynamic total, pending, completed and cancelled order counts; recent orders/status.
-- Cart lines: image, product, store, price and quantity; increase/decrease/remove; total quantity and price; proceed to checkout.
-- Delivery form: customer name, contact number, delivery address.
+- Cart lines: image, product, store, price and quantity; increase/decrease/remove; total quantity and price; proceed to checkout. Use the UI/menu label “My Cart”; the PDF label “MY Cart” is normalized for consistency. Cart and checkout actions are Customer-only: logged-out users are redirected to Login with a safe return destination, while Store Manager/Admin see hidden or disabled cart/checkout actions with a role-appropriate message and are redirected to their dashboards on direct navigation.
+- Checkout UI flow: Cart “Proceed to Checkout” opens the Checkout page only; the page contains the Delivery Address Form (customer name, contact number, delivery address), Order Summary and Payment Method sections in that order. The customer completes the delivery address, reviews the totals, selects COD or SSLCommerz, then clicks Place Order; order creation happens only after valid address and payment selection.
 - Checkout with COD or SSLCommerz (the assignment mentions SSLCommerz; use SSLCommerz as the primary Bangladesh-oriented assignment path unless a later decision changes it).
 - Payment callbacks/routes: success, fail, cancel. Persist transaction ID, payment status (Paid/Unpaid) and time; update order/payment status; clear cart after successful order placement.
 - My Orders: order number, store, date, amount, payment status and order status; cancel eligible orders.
@@ -151,11 +155,10 @@ Optional features must not delay mandatory assignment functionality.
 - Responsive UI passes agreed viewport tests.
 - README, deployment configuration and commit-count requirements are satisfied.
 
-## 9. Assumptions and open decisions
+## 9. Assumptions and locked decisions
 - Database: MongoDB is explicit in the assignment; this project fixes MongoDB Atlas + the official Native Driver, with no ORM/ODM.
 - Payment: This project fixes SSLCommerz as the only online gateway; COD remains available. The PDF mentions SSLCommerz/Stripe, and this implementation selects SSLCommerz.
-- Store onboarding/assignment workflow is not fully specified. Define admin-created stores and explicit manager-to-store assignment before allowing store operations.
-- Delivery charge, discount eligibility, low-stock threshold, cancellation cutoff and service areas are not specified. Keep these configurable and record final decisions before implementation.
+- Store onboarding/assignment, delivery charge, discount eligibility, low-stock threshold, cancellation/refund policy and service areas are locked in `decisions.md`.
 - Product details authentication gate is unusual for a marketplace; requirement is preserved rather than silently changed.
 
 

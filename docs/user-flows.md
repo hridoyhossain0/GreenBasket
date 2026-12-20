@@ -15,6 +15,8 @@ Better Auth is served by Express at `/api/auth/*`; Next.js uses its official cli
 5. Success toast; redirect to Login.
 6. Failure returns field-safe message; no account is created.
 
+Role clarification: the role selector applies to email/password registration. Google sign-up/sign-in never uses the role selector and always creates a Customer account; Store Manager registration must use the email/password role-selection path.
+
 ### Login
 1. User submits email/password or Google sign-in through Better Auth.
 2. Server verifies identity and issues secure session credentials.
@@ -28,23 +30,29 @@ Better Auth is served by Express at `/api/auth/*`; Next.js uses its official cli
 - Logged-out user: preserve product URL as validated return destination, redirect to Login, then return to product detail after successful login.
 
 ## 2. Browse and add to cart
-1. Visitor/customer opens Shop.
+1. Visitor/customer opens Shop from the navbar, a hero Shop Now button (unfiltered `/shop`) or a Special Offers Shop Now button (`/shop?discounted=true`).
 2. Frontend requests products with search, category, filter, sort and pagination query.
-3. User opens product details.
-4. User selects quantity and adds product.
-5. Server validates product active status, store status and available stock.
-6. Cart state updates and navbar count refreshes.
-7. If stock changed, return current availability and show a useful message.
+3. Authenticated user opens product details; logged-out users are redirected to Login and returned to the product after authentication.
+4. Add to Cart is a Customer-only mutation from Home/Shop featured cards, offer cards and the product details page. Logged-out users must not mutate or create a cart.
+5. If a logged-out user clicks Add to Cart, preserve a safe return destination (the originating product detail route, or the originating Shop/Home route with the add intent) and redirect to Login; after successful login, return to the preserved destination and complete the add action.
+6. If the authenticated user is not a Customer, the Add to Cart action is hidden or disabled with a role-appropriate message.
+7. Authenticated Customer selects quantity and uses the single primary Add to Cart action on the product details page.
+8. Server validates product active status, store status and available stock.
+9. Cart state updates and navbar count refreshes.
+10. If stock changed, return current availability and show a useful message.
 
 ## 3. Cart and checkout
-1. Customer opens My Cart.
+All cart and checkout actions are Customer-only. Logged-out users are redirected to Login with a safe return destination. Authenticated Store Managers and Admins cannot open My Cart or Checkout; their cart/checkout actions are hidden or disabled with a role-appropriate message, and direct navigation redirects them to their role-appropriate dashboard. The API denies all `/cart/*` and `/checkout/*` requests for non-Customer roles.
+
+1. Customer opens My Cart (UI/menu label normalized from PDF “MY Cart”).
 2. Increase/decrease quantity or remove a line.
 3. UI recalculates a preview; server recalculates authoritative amounts at checkout.
-4. Customer clicks Proceed to Checkout.
-5. Customer enters name, contact number and delivery address.
-6. Server validates delivery details, current product prices, stock, discounts and delivery fee.
-7. Customer reviews subtotal, discount, delivery charge and final payable amount.
-8. Customer chooses COD or SSLCommerz.
+4. Customer clicks Proceed to Checkout. This navigates to the Checkout page only; it does not create an order or start a payment.
+5. The Checkout page presents three ordered areas: Delivery Address Form, Order Summary and Payment Method. The customer first completes and submits the delivery address form (name, contact number and delivery address) with inline validation.
+6. After the delivery address is valid, the customer reviews the server-calculated subtotal, discount, delivery charge and final payable amount, then selects COD or SSLCommerz.
+7. The customer clicks Place Order. The server validates delivery details, current product prices, stock, discounts and delivery fee, then creates the order/payment. Place Order remains disabled or blocked until the delivery address is valid and a payment method is selected.
+
+Assignment wording is interpreted as: delivery details must be completed within Checkout before an order can be placed; the Cart “Proceed to Checkout” action only opens the Checkout page.
 
 ### COD
 1. Server creates order with payment method COD and unpaid/collect-on-delivery state.
@@ -64,7 +72,7 @@ Better Auth is served by Express at `/api/auth/*`; Next.js uses its official cli
 8. Customer sees final result and order tracking link.
 
 ## 4. Order lifecycle
-Recommended normalized lifecycle, mapping assignment labels:
+Locked normalized lifecycle, mapping assignment labels (`decisions.md` §6):
 - `PENDING`: newly submitted; assignment “pending”.
 - `CONFIRMED`: accepted by store; assignment “confirm”.
 - `PROCESSING`: store preparing items; assignment “Processing”.
@@ -74,19 +82,33 @@ Recommended normalized lifecycle, mapping assignment labels:
 - `CANCELLED`: cancelled by permitted actor.
 - `REJECTED`: store cannot fulfil (optional operational state).
 
-Allowed transitions must be enforced server-side. Store Manager can transition only orders belonging to assigned store. Customer cancellation is allowed only while order is in an explicitly configured cancellable state (recommended: PENDING; optionally CONFIRMED before preparation). Admin may have audited override capability if implemented.
+UI status label mapping (use the friendly UI label in badges, tables and action buttons; keep the stored enum in API/database payloads):
+
+| PDF label / term | Stored enum | UI display label | Who can set it / source |
+|---|---|---|---|
+| pending | `PENDING` | Pending | System on successful order creation; not manually selected by customer or manager. |
+| confirm | `CONFIRMED` | Confirmed | Assigned Store Manager or Admin for an authorized store. |
+| Processing | `PROCESSING` | Processing | Assigned Store Manager or Admin. |
+| Ready for Delivery | `READY_FOR_DELIVERY` | Ready for Delivery | Assigned Store Manager or Admin. |
+| Out for Delivery | `OUT_FOR_DELIVERY` | Out for Delivery | Assigned Store Manager or Admin; Admin has audited override capability. |
+| cancel | `CANCELLED` | Cancelled | Customer for own eligible `PENDING`/`CONFIRMED` COD or unpaid online orders; assigned Store Manager/Admin where the locked lifecycle allows; system on payment failure, cancel callback or unpaid timeout. |
+| Delivered (dashboard requirement) | `DELIVERED` | Delivered | Assigned Store Manager or Admin; for COD, delivery also records payment as `PAID`. |
+| Not explicit in PDF; operational extension | `REJECTED` | Rejected | Assigned Store Manager or Admin where the locked lifecycle allows. |
+
+Allowed transitions, actor rules, customer cancellation cutoff, COD payment transition and refund handling are locked in `decisions.md` §6 and must be enforced server-side. Store Manager can transition only orders belonging to assigned store. Dashboard definitions for pending/completed/cancelled counts, total sales and revenue are in `database.md` §6.
 
 ## 5. Store Manager workflows
 ### Add product
 1. Manager opens Add Product.
-2. Uploads image; selects category; enters product/store name, description, unit, regular price, optional discounted price and stock.
+2. Uploads image; selects category; enters name, description, unit, regular price, optional discounted price and stock. The assigned store is shown read-only.
 3. Server derives store ownership from authenticated manager assignment; do not trust a client-supplied store ID/name for authorization.
 4. Server validates values and image metadata, stores image through configured storage provider, creates product.
 5. UI shows toast and refreshes list.
 
 ### Edit/delete product
 - Manager loads only assigned-store products.
-- Edit submits validated changes; delete uses confirmation.
+- Edit submits validated changes; delete/archive uses confirmation.
+- Delete is a soft archive (`isActive: false`) that hides the product from the marketplace while preserving order history snapshots.
 - Server checks ownership on every request.
 - List refreshes after successful mutation.
 
@@ -99,7 +121,7 @@ Allowed transitions must be enforced server-side. Store Manager can transition o
 - Overview requests aggregated platform metrics.
 - Manager list supports activation/deactivation with confirmation and immediate state refresh.
 - Transactions list supports payment-status filtering and pagination.
-- Profile can be viewed/updated.
+- Profile can be viewed/updated through the shared `/users/me` endpoint.
 - Store creation and manager assignment are operational prerequisites; the assignment does not define the exact UI, so define an admin store-management workflow before implementation if needed.
 
 ## 7. AI assistant workflow

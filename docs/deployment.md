@@ -54,18 +54,13 @@ Never commit secrets or expose server environment values to the client.
 ## 5. Authentication deployment (Better Auth + JWT)
 - Configure `BETTER_AUTH_URL` to the public Express auth origin and trusted origins to the exact Next.js production origin(s).
 - Configure Google OAuth callback URLs against the Express Better Auth endpoint.
-- Configure cookie domain, Secure, HttpOnly and SameSite according to whether Next.js and Express are same-site or cross-site.
-- Ensure Express mounts Better Auth handler before body parsers in production too.
+- Configure production cookie domain, Secure, HttpOnly and SameSite according to whether Next.js and Express are same-site or cross-site.
+- Ensure Express mounts the Better Auth handler before body parsers in production too.
 - Publish/reach Better Auth JWKS at `/api/auth/jwks`; configure Express verifier issuer/audience exactly to the Better Auth JWT configuration.
 - Test JWT key rotation, unknown `kid` refresh, expiry and current-user status checks.
-- Prefer same-site reverse proxying for browser auth cookies; if cross-origin, test preflight, credentialed requests and browser cookie restrictions.
-
-## 5.1 Authentication deployment
-- Configure production cookie domain, Secure, HttpOnly and SameSite attributes appropriately.
-- Ensure frontend and API domain arrangement supports the selected cookie strategy.
-- Configure OAuth callback URLs exactly.
 - Test session restoration after hard refresh on private dashboard routes.
-- Confirm logout and session revocation across devices/tabs according to chosen design.
+- Confirm logout and session revocation across devices/tabs according to the chosen design.
+- Prefer same-site reverse proxying for browser auth cookies; if cross-origin, test preflight, credentialed requests and browser cookie restrictions.
 
 ## 6. SSLCommerz payment deployment
 - Register exact production success, fail, cancel and IPN URLs with SSLCommerz.
@@ -116,15 +111,17 @@ Suggested stages:
 - [ ] SSLCommerz callback/redirect flows verified.
 - [ ] Gemini endpoint works and key remains server-side.
 - [ ] Responsive layouts and empty/error/loading states verified.
-- [ ] README contains live URL, purpose, key features and packages.
+- [ ] README contains verified live URL, purpose, key features and actual npm packages used.
 - [ ] Git history meets 20 client / 12 server meaningful commit requirement.
 - [ ] Rollback and backup procedures documented.
 
 ## 11. Submission details
+Before submission, update `README.md` with verified values for project name, purpose, live URL, key features, actual npm packages used, and the client/server GitHub repository URLs. `README.md` may contain public links only.
+
 Keep a final submission record for:
-- Admin email/password (share securely, not in public repository).
-- Store Manager email/password (share securely).
+- Admin email/password (share securely through the submission form or another secure channel, not in the public repository).
+- Store Manager email/password (share securely through the submission form or another secure channel).
 - Live site URL.
 - Server GitHub repository URL.
 - Client GitHub repository URL.
-Do not publish credentials in README or source control.
+Do not publish credentials in README, source control, `.env` files or any client-exposed configuration.
