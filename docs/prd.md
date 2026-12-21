@@ -38,7 +38,7 @@ GreenBasket is an online grocery marketplace connecting customers with grocery s
 - Brand navbar with GreenBasket logo/name.
 - Logged out: Home, Shop, Login, Register.
 - Logged in: Home, Shop, role-appropriate Dashboard, profile dropdown with Logout.
-- Cart icon displays dynamic cart item count.
+- Cart icon is visible in the public navbar and for authenticated Customers. For Customers it displays the dynamic cart item count and opens My Cart (`/cart`). For logged-out visitors it shows a count of `0`, does not create a guest cart, and clicking it routes to Login with safe `returnTo=/cart`; after login, Customers continue to My Cart while Store Managers/Admins go to their role dashboard. For authenticated Store Managers/Admins the cart icon is hidden from the authenticated navbar and mobile menu, no count is shown, and direct navigation to `/cart` redirects to the role-appropriate dashboard with a role-appropriate message.
 - Responsive footer on public-facing pages.
 
 ### 4.2 Home page
@@ -52,7 +52,7 @@ GreenBasket is an online grocery marketplace connecting customers with grocery s
 ### 4.3 Shop and product details
 - Shop loads available products dynamically from the API.
 - Category filter, advanced search/filter challenge, pagination challenge.
-- Cards show image, name, category, unit, price, discount and availability; View Details opens details route.
+- Cards show image, name, store name, category, unit, price, discount and availability; View Details opens details route.
 - Product detail shows full image, name, category, description, unit, regular/discounted price, stock and store information.
 - The product details page has exactly one primary Add to Cart action, placed with the quantity control. Card-level Add to Cart buttons remain only on Home/Shop product cards; the PDF's plural wording is treated as wording noise, not a requirement for multiple detail-page buttons.
 - Assignment says unauthenticated visitors are redirected to Login before product details; after login, return to the intended product details route. Implement this literally unless product owner/assessor clarifies otherwise.
@@ -60,10 +60,13 @@ GreenBasket is an online grocery marketplace connecting customers with grocery s
 
 ### 4.4 Authentication
 - Email/password login, Forgot Password entry point, login submit and toast errors.
+- Login page includes an explicit Register link that navigates to the Registration page.
 - Google social login.
 - Registration fields: name, email, photo URL, password, role (Store Manager or Customer; Customer is the PDF's “Normal User”).
+- Registration page includes an explicit Login link for existing users.
 - Password: minimum 6 characters, at least one uppercase and one lowercase letter; show inline validation and block invalid submission.
 - Successful registration redirects to Login.
+- Failed registration displays an error message using a toast notification; no account is created.
 - Login redirects to intended route or role-appropriate dashboard.
 - Password hashing and secure session handling are server-side requirements; see `security.md`.
 
@@ -74,6 +77,8 @@ Dynamic overview metrics:
 - View transactions with transaction ID, order number, customer, amount, payment status; filter by payment status.
 - View/update own profile.
 - Metric definitions for pending/completed orders, total sales and verified revenue are specified in `database.md` §6.
+
+**Admin management scope interpretation:** The PDF overview paragraph mentions that administrators can manage stores, categories, users and platform activities, but the detailed Admin Dashboard section defines the mandatory UI scope: overview, Store Manager activation/deactivation, transaction viewing/filtering and profile. Admin store creation/update/manager assignment remains an API/seed prerequisite (`decisions.md` §3), not a mandatory separate dashboard page. Category management and generic user CRUD are intentionally outside mandatory scope; initial categories are seeded, and user administration is limited to the required Store Manager status actions. If the assessor requires the broader overview wording literally, add these as documented extensions without displacing mandatory requirements.
 
 ### 4.6 Store Manager dashboard
 Dynamic overview:
@@ -88,10 +93,10 @@ Dynamic overview:
 
 ### 4.7 Customer dashboard
 - Dynamic total, pending, completed and cancelled order counts; recent orders/status.
-- Cart lines: image, product, store, price and quantity; increase/decrease/remove; total quantity and price; proceed to checkout. Use the UI/menu label “My Cart”; the PDF label “MY Cart” is normalized for consistency. Cart and checkout actions are Customer-only: logged-out users are redirected to Login with a safe return destination, while Store Manager/Admin see hidden or disabled cart/checkout actions with a role-appropriate message and are redirected to their dashboards on direct navigation.
+- Cart lines: image, product, store, price and quantity; increase/decrease/remove; total quantity and price; proceed to checkout. Use the UI/menu label “My Cart”; the PDF label “MY Cart” is normalized for consistency. Cart and checkout actions are Customer-only: logged-out users are redirected to Login with a safe return destination, while Store Manager/Admin see cart/checkout actions (including the navbar cart icon) hidden with a role-appropriate message and are redirected to their dashboards on direct navigation.
 - Checkout UI flow: Cart “Proceed to Checkout” opens the Checkout page only; the page contains the Delivery Address Form (customer name, contact number, delivery address), Order Summary and Payment Method sections in that order. The customer completes the delivery address, reviews the totals, selects COD or SSLCommerz, then clicks Place Order; order creation happens only after valid address and payment selection.
 - Checkout with COD or SSLCommerz (the assignment mentions SSLCommerz; use SSLCommerz as the primary Bangladesh-oriented assignment path unless a later decision changes it).
-- Payment callbacks/routes: success, fail, cancel. Persist transaction ID, payment status (Paid/Unpaid) and time; update order/payment status; clear cart after successful order placement.
+- Payment callbacks/routes: Express verifies gateway callbacks at `/api/v1/payments/sslcommerz/success`, `/fail` and `/cancel`, then redirects the browser to the exact client result routes `/success`, `/fail` and `/cancel`. IPN is handled server-to-server at `/api/v1/payments/sslcommerz/ipn`. Persist transaction ID, payment status (Paid/Unpaid) and time; update order/payment status; clear cart after successful order placement.
 - My Orders: order number, store, date, amount, payment status and order status; cancel eligible orders.
 - View/update profile.
 
@@ -101,7 +106,7 @@ Dynamic overview:
 - Suggest alternatives for unavailable items.
 - Weekly shopping lists and meal-based grocery suggestions.
 - Explain units and quantities; answer general grocery questions.
-- Backend endpoint integrates Google Gemini; key is server-only.
+- Backend endpoint integrates Google Gemini; key is server-only and sends the authoritative system prompt from `decisions.md` §10 with every request.
 - Loading indicators, API error and usage-limit handling.
 - Ground catalogue-specific recommendations in current catalogue data; do not invent availability or prices.
 

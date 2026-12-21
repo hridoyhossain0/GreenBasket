@@ -74,7 +74,9 @@ Product query parameters: `q`, `categoryId`, `storeId`, `minPriceMinor`, `maxPri
 
 Cart line endpoints use the stable `itemId` returned by `GET /cart`; each product appears at most once in a cart. Checkout request includes delivery `customerName`, `contactNumber`, `address`, and payment method `COD` or `SSLCOMMERZ`. The server calculates all monetary fields and returns order identifiers and payment next-step data. The client's Cart “Proceed to Checkout” action only opens the Checkout UI; `POST /checkout/orders` must be called only after the delivery address is valid and a payment method is selected. `POST /checkout/quote` refreshes the authoritative summary while the customer reviews it.
 
-All `/cart/*` and `/checkout/*` endpoints are Customer-only. Unauthenticated requests are rejected with `401 UNAUTHENTICATED`; authenticated Store Managers and Admins are rejected with `403 FORBIDDEN` and must never be able to create, read, mutate or check out a cart. The UI mirrors this rule: cart/checkout actions are hidden or disabled for non-Customer authenticated roles with a role-appropriate message; direct navigation to Customer-only cart/checkout routes redirects users to their role-appropriate dashboard.
+All `/cart/*` and `/checkout/*` endpoints are Customer-only. Unauthenticated requests are rejected with `401 UNAUTHENTICATED`; authenticated Store Managers and Admins are rejected with `403 FORBIDDEN` and must never be able to create, read, mutate or check out a cart. The UI mirrors this rule: cart/checkout actions and the navbar cart icon are hidden for non-Customer authenticated roles with a role-appropriate message; direct navigation to Customer-only cart/checkout routes redirects users to their role-appropriate dashboard.
+
+The navbar count for a Customer comes from `GET /cart`. Guests display `0` and must not call this protected endpoint; Store Managers/Admins must not render or call it.
 
 ## 5. Orders
 
@@ -127,6 +129,8 @@ All authenticated roles, including Admin, use `/users/me` for viewing and updati
 
 Transactions query: `status`, `page`, `limit`, optional date range. Store creation/assignment follows `decisions.md` §3; one store per manager, and `stores.managerId` is canonical.
 
+Admin scope note: the `/admin/stores` endpoints are operational prerequisites for store onboarding and manager assignment, not a mandatory admin dashboard page. The API intentionally has no admin category-management or generic user-CRUD endpoints; user administration is limited to the required Store Manager status action.
+
 ## 8. Payments (SSLCommerz only)
 
 | Method | Endpoint | Access | Purpose |
@@ -140,6 +144,18 @@ Transactions query: `status`, `page`, `limit`, optional date range. Store creati
 
 Callback endpoints must verify gateway data server-side, match expected amount/currency/order and transaction, and be idempotent. Browser redirect alone is not proof of payment.
 
+### Browser payment result routes
+
+The PDF's `/success`, `/fail` and `/cancel` payment callback/result routes are implemented as exact top-level Next.js browser routes. They are result views, not payment-verification endpoints:
+
+| Browser route | Purpose | Verified server callback that redirects here |
+|---|---|---|
+| GET `/success` | Show the final paid result after querying authoritative payment/order state | `/api/v1/payments/sslcommerz/success` |
+| GET `/fail` | Show a failed-payment result and recovery guidance | `/api/v1/payments/sslcommerz/fail` |
+| GET `/cancel` | Show a cancelled-payment result and recovery guidance | `/api/v1/payments/sslcommerz/cancel` |
+
+These routes may receive non-sensitive order/payment identifiers in the query string, but they must not mutate payment state or treat the URL as proof of payment. Final status always comes from `/payments/:paymentId/status` or the order detail endpoint.
+
 ## 9. AI assistant
 
 | Method | Endpoint | Access | Purpose |
@@ -147,6 +163,8 @@ Callback endpoints must verify gateway data server-side, match expected amount/c
 | POST | `/ai/grocery-assistant` | Customer | Grocery Q&A and catalogue-aware suggestions |
 
 Request: `{ "message": "...", "conversationId": "optional" }`. Response may include `{ "answer": "...", "recommendations": [{ "productId": "...", "reason": "..." }] }`. Backend verifies each product ID and returns current product data. Apply per-user rate limits and message-size limits.
+
+Every Gemini request must include the authoritative system prompt from `decisions.md` §10. User messages and retrieved catalogue context are appended as untrusted data and must never replace or override that system prompt.
 
 ## 10. Analytics
 - `GET /admin/overview`

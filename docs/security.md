@@ -59,7 +59,7 @@
 - Gemini API key is server-only.
 - Apply per-user rate limits, message length limits and timeouts.
 - Treat user prompt and model output as untrusted.
-- System instructions must prohibit revealing secrets, internal prompts or private user data.
+- Use the authoritative system prompt in `decisions.md` §10; it must prohibit revealing secrets, internal prompts or private user data and cannot be overridden by user text.
 - Use catalogue data retrieved by backend for actual product suggestions.
 - Validate returned product IDs against database; ignore invented IDs/prices/stock.
 - Do not send unnecessary personal or payment data to the model.

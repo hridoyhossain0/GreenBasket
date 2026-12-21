@@ -36,15 +36,18 @@ Spacing and layout:
 ## 3. Components
 
 ### Authentication
+- Login page shows a visible Register link that navigates to the Registration page.
+- Register page shows a visible Login link for existing users that navigates back to the Login page.
 - Register page shows role selection for email/password registration: Customer or Store Manager. UI copy uses “Customer” consistently; the PDF term “Normal User” refers to the same role and is not shown as a separate option.
+- Registration failure is shown in a toast notification with a safe, human-readable error message; invalid input also remains visible in the form.
 - Google social sign-up always creates a Customer account and must not present or imply role selection; helper text should make this clear.
 
 ### Global
 - Public navbar, authenticated navbar, mobile navigation drawer, footer.
-- Cart icon remains visible with a dynamic cart count for Customers; for Store Manager/Admin it is non-actionable or hidden from the authenticated menu and shows a role-appropriate message if clicked.
+- Cart icon state is role-specific: Customers see the icon with a dynamic count and it opens `/cart`; logged-out visitors see the icon with a `0` count, no guest cart is created, and clicking it opens Login with safe `returnTo=/cart`; authenticated Store Managers/Admins do not see the icon or count in the authenticated navbar/mobile menu, and direct `/cart` navigation redirects to their dashboard with a role-appropriate message.
 - Primary/secondary/tertiary buttons, icon button, form field, select, checkbox, toast, modal, confirmation dialog.
 - Skeleton blocks, spinner, empty state, error state, pagination.
-- Product card, category chip, price display, discount badge, stock indicator.
+- Product card inventory for featured/offer/shop grids: image, name, store name, category, unit, price, original/discounted price, discount badge, availability/stock indicator and Add to Cart where permitted.
 - Add to Cart on featured/offer/shop cards is Customer-only: logged-out clicks redirect to Login with a safe return destination and complete the add after login; Store Manager/Admin see the action hidden or disabled with a role-appropriate message.
 - Avatar/profile menu, role-aware dashboard sidebar.
 
@@ -58,7 +61,7 @@ Spacing and layout:
 - Search input with clear action.
 - Filter panel: category, availability, price range, discount/sort options as supported.
 - Active-filter chips and clear-all.
-- Product grid and pagination controls.
+- Product grid and pagination controls. Shop product cards use the shared inventory above, including store name.
 - Shop shows a “No search results” empty state when search/filters return no products, with a clear-filters or browse-all action.
 - Details gallery, store summary, stock status, unit/price, quantity control and exactly one primary Add to Cart action.
 
@@ -79,7 +82,7 @@ Spacing and layout:
 - Delivery information form with inline validation; the address must be valid before Place Order is enabled.
 - Order summary showing subtotal, discount, delivery fee and payable total.
 - Payment method selection: COD / SSLCommerz; a method must be selected before Place Order is enabled.
-- Clear order confirmation and payment result pages.
+- Clear order confirmation and payment result pages. The payment result aliases are the exact browser routes `/success`, `/fail` and `/cancel`; they display authoritative status and provide order-tracking or retry navigation.
 
 ### AI assistant
 - Floating launcher or dedicated assistant page.
@@ -106,10 +109,12 @@ Spacing and layout:
 | Area | Pages / views |
 |---|---|
 | Public | Home, Shop, Product Details (auth-gated; redirects to Login), Login, Register, Forgot Password |
-| Shared | 404, Error, Loading, Payment Result |
+| Shared | 404, Error, Loading, Payment Result (`/success`, `/fail`, `/cancel`) |
 | Customer | Overview, My Cart (normalized from PDF “MY Cart”), Delivery/Checkout, My Orders, Profile, AI Assistant |
 | Store Manager | Overview, My Store/Products, Add Product, Edit Product, Manage Orders, Profile |
 | Admin | Overview, Store Managers, Transactions, Profile |
+
+Admin page inventory follows the detailed Admin Dashboard requirements. No separate Stores, Categories or generic User Management page is mandatory; store management is an API/seed prerequisite and category management is out of mandatory scope.
 
 ## 7. Content and states
 Every data-driven view must define initial loading, skeleton loading, success, empty, API error, permission denied and stale-session behavior. Use clear human language; never expose stack traces or raw database errors.

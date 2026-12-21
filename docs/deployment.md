@@ -63,7 +63,8 @@ Never commit secrets or expose server environment values to the client.
 - Prefer same-site reverse proxying for browser auth cookies; if cross-origin, test preflight, credentialed requests and browser cookie restrictions.
 
 ## 6. SSLCommerz payment deployment
-- Register exact production success, fail, cancel and IPN URLs with SSLCommerz.
+- Register exact production gateway callback URLs with SSLCommerz: `${SERVER_PUBLIC_URL}/api/v1/payments/sslcommerz/success`, `/fail`, `/cancel` and `/ipn`.
+- After verification, Express redirects the browser to the exact client result aliases `${CLIENT_ORIGIN}/success`, `/fail` and `/cancel`; these routes must work on direct load and hard reload.
 - Use live credentials only in server environment.
 - Verify server-to-server validation and callback reachability.
 - Test success/fail/cancel and pending states in sandbox before enabling live mode.
@@ -117,6 +118,8 @@ Suggested stages:
 
 ## 11. Submission details
 Before submission, update `README.md` with verified values for project name, purpose, live URL, key features, actual npm packages used, and the client/server GitHub repository URLs. `README.md` may contain public links only.
+
+Commit history status at the documentation stage: 3 total commits, with no tracked client/server implementation commits. The assignment requires 20 meaningful client-side commits and 12 meaningful server-side commits with descriptive messages. Do not create empty or artificial commits; build the history through normal implementation work and verify the counts in the final client and server repositories.
 
 Keep a final submission record for:
 - Admin email/password (share securely through the submission form or another secure channel, not in the public repository).

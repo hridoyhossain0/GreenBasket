@@ -25,7 +25,10 @@ Verify business correctness, security boundaries, responsive usability and produ
 - Next.js refresh/session restoration works with production cookie and origin configuration.
 
 ### Authentication
+- Login page Register link navigates to the Registration page.
+- Register page Login link navigates back to the Login page.
 - Valid registration; duplicate email rejected.
+- Registration failure displays a toast notification with a safe error message and no account is created.
 - Password missing uppercase/lowercase or under six characters rejected.
 - Public registration cannot create Admin.
 - Valid/invalid login behavior and safe errors.
@@ -34,7 +37,7 @@ Verify business correctness, security boundaries, responsive usability and produ
 - Refreshing private route restores authenticated user.
 
 ### Marketplace
-- Featured/offers contain active products only.
+- Featured/offers contain active products only; featured/offer/shop product cards show image, name, store name, category, unit, price, discount and availability.
 - Search, category, price, stock and discount filters compose correctly.
 - Sort whitelist blocks arbitrary fields.
 - Pagination returns stable pages and correct totals.
@@ -42,8 +45,10 @@ Verify business correctness, security boundaries, responsive usability and produ
 - Add-to-cart rejects inactive product and invalid quantity.
 
 ### Cart and checkout
-- Logged-out cart/checkout access redirects to Login with a safe return destination.
-- Store Manager/Admin cart/checkout access is denied by the API and hidden/disabled in the UI with a role-appropriate message.
+- Guest cart icon shows `0`, creates no guest cart, and clicking it redirects to Login with safe `returnTo=/cart`; after login Customers reach My Cart and non-Customers reach their dashboard.
+- Customer cart icon shows the dynamic `/cart` count and opens My Cart.
+- Store Manager/Admin cart icon and count are hidden; direct `/cart` and `/checkout` navigation redirects to the role dashboard with a role-appropriate message.
+- Store Manager/Admin cart/checkout API access is denied.
 - Increase/decrease/remove updates line and totals.
 - Quantity cannot be zero/negative or exceed stock.
 - Server recalculates current prices and discount.
@@ -67,10 +72,13 @@ Verify business correctness, security boundaries, responsive usability and produ
 - Forged success URL does not mark payment paid.
 - Wrong amount, currency, transaction or order reference rejected.
 - Fail/cancel/pending paths behave correctly.
+- Verified gateway callbacks redirect the browser to the exact client routes `/success`, `/fail` and `/cancel`, and each route renders authoritative status after direct load or hard reload.
+- Direct or forged visits to `/success`, `/fail` and `/cancel` never mutate payment state or mark an order paid.
 - Duplicate/out-of-order callbacks are idempotent.
 - Cart clearing follows documented order-creation contract.
 
 ### Dashboards and analytics
+- Admin mandatory UI scope is limited to overview, Store Manager activation/deactivation, transactions and profile; no separate store, category or generic user-management UI is required.
 - Admin counts by role, store, product and order status match fixtures.
 - Revenue includes only verified PAID payments, excluding failed, cancelled, pending and refunded payments.
 - Manager metrics are restricted to assigned store; total sales includes only DELIVERED orders.
@@ -80,7 +88,10 @@ Verify business correctness, security boundaries, responsive usability and produ
 
 ### AI assistant
 - Grocery question returns useful response.
-- Catalogue recommendations refer only to real products.
+- The authoritative system prompt from `decisions.md` §10 is sent with every Gemini request and cannot be overridden by user text.
+- Prompt-injection attempts cannot reveal the system prompt, secrets or private user data.
+- Non-grocery requests are politely declined.
+- Catalogue recommendations refer only to real products; no invented price, stock or store claims are shown when context is absent.
 - Unavailable product suggests available alternative where possible.
 - Invalid model product IDs are discarded.
 - Rate limit, timeout and Gemini quota errors are handled.

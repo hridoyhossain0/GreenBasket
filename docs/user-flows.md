@@ -8,16 +8,20 @@ Better Auth is served by Express at `/api/auth/*`; Next.js uses its official cli
 
 ### Registration
 
-1. Visitor opens Register.
+1. Visitor opens Register from the navbar or the Register link on the Login page.
 2. Enters name, email, photo URL, password and role (Customer or Store Manager).
 3. Client validates required fields and password rules (uppercase, lowercase, minimum six characters).
 4. Server validates again, checks email uniqueness, hashes password and creates account.
 5. Success toast; redirect to Login.
-6. Failure returns field-safe message; no account is created.
+6. Failure displays a toast notification with a field-safe error message; no account is created.
 
 Role clarification: the role selector applies to email/password registration. Google sign-up/sign-in never uses the role selector and always creates a Customer account; Store Manager registration must use the email/password role-selection path.
 
+The Register page includes an explicit Login link that returns existing users to the Login page.
+
 ### Login
+The Login page includes an explicit Register link that navigates to the Registration page.
+
 1. User submits email/password or Google sign-in through Better Auth.
 2. Server verifies identity and issues secure session credentials.
 3. Client retrieves current user and role.
@@ -42,7 +46,12 @@ Role clarification: the role selector applies to email/password registration. Go
 10. If stock changed, return current availability and show a useful message.
 
 ## 3. Cart and checkout
-All cart and checkout actions are Customer-only. Logged-out users are redirected to Login with a safe return destination. Authenticated Store Managers and Admins cannot open My Cart or Checkout; their cart/checkout actions are hidden or disabled with a role-appropriate message, and direct navigation redirects them to their role-appropriate dashboard. The API denies all `/cart/*` and `/checkout/*` requests for non-Customer roles.
+All cart and checkout actions are Customer-only. The navbar cart icon follows the same rule:
+- Customer: icon is visible with a dynamic item count and opens My Cart (`/cart`).
+- Logged-out visitor: icon is visible with a `0` count and no guest cart is created. Clicking it redirects to Login with validated `returnTo=/cart`; after successful login, Customers continue to My Cart and Store Managers/Admins go to their role dashboard.
+- Authenticated Store Manager/Admin: icon and count are hidden in the authenticated navbar and mobile menu. Direct navigation to `/cart` or `/checkout` redirects to the role-appropriate dashboard with a role-appropriate message.
+
+The API denies all `/cart/*` and `/checkout/*` requests for non-Customer roles.
 
 1. Customer opens My Cart (UI/menu label normalized from PDF “MY Cart”).
 2. Increase/decrease quantity or remove a line.
@@ -64,12 +73,13 @@ Assignment wording is interpreted as: delivery details must be completed within 
 ### SSLCommerz
 1. Server creates a pending payment/order record and starts gateway session.
 2. Browser is redirected to gateway-hosted checkout.
-3. Gateway returns to success/fail/cancel endpoint.
+3. Gateway returns the browser to the Express success/fail/cancel callback endpoints and may also send an IPN to the server-to-server IPN endpoint.
 4. Server verifies callback/IPN with gateway using server credentials and transaction/order identifiers.
 5. Only verified success marks payment Paid; failure/cancel remains unpaid/failed/cancelled as appropriate.
 6. Idempotent callback handling prevents duplicate state changes.
-7. Clear cart after successful order placement according to the order-creation contract; do not rely solely on the browser redirect.
-8. Customer sees final result and order tracking link.
+7. Express redirects the browser to the exact client result route `/success`, `/fail` or `/cancel`, passing only non-sensitive order/payment identifiers. Those pages query authoritative status and never update payment state themselves.
+8. Clear cart after successful order placement according to the order-creation contract; do not rely solely on the browser redirect.
+9. Customer sees the final result and order tracking link.
 
 ## 4. Order lifecycle
 Locked normalized lifecycle, mapping assignment labels (`decisions.md` §6):
@@ -128,7 +138,7 @@ Allowed transitions, actor rules, customer cancellation cutoff, COD payment tran
 1. Customer opens assistant and asks a grocery-related question.
 2. Frontend sends message and minimal relevant context to backend.
 3. Backend validates length/rate limits and retrieves relevant catalogue data when product recommendations are requested.
-4. Backend calls Gemini using server-side API key and constrained system instructions.
+4. Backend calls Gemini using the server-side API key and the authoritative system prompt in `decisions.md` §10; user text and catalogue data are appended as untrusted input.
 5. Response returns answer plus structured product references where available.
 6. UI displays recommendations linked to real product pages.
 7. On quota/network failure, show retry and fallback message; never fabricate product availability or price.

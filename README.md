@@ -76,5 +76,8 @@ Required links to add here and include in the submission form:
 
 Credentials required by the assignment (Admin and Store Manager email/password) must not be placed in this README, source code, `.env` files or Git history. Share them only through the assignment submission form or another secure channel. See `docs/deployment.md` §11.
 
+### Commit history requirement
+The PDF requires at least **20 meaningful client-side commits** and **12 meaningful server-side commits** with descriptive commit messages. Current status: **not met**. The repository has 3 documentation-stage commits total and no tracked client/server implementation history. This cannot be satisfied by documentation edits or empty/artificial commits; it must be achieved through normal feature-by-feature implementation in the separate client and server repositories. Update this status with verified counts before submission.
+
 ## Source assignment
 `Assignment-10_CAT_0007.pdf` (13 pages), supplied with this project request.
