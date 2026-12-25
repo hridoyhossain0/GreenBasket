@@ -170,7 +170,7 @@ export default function Footer() {
         <div className="flex flex-col items-center justify-between gap-5 pt-8 text-center sm:flex-row sm:text-left">
 
           <p className="text-xs text-white/45">
-            © {new Date().getFullYear()} GreenBasket. All rights reserved.
+            © 2026 GreenBasket. All rights reserved.
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-5 text-xs text-white/50">

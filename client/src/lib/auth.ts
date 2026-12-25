@@ -3,10 +3,10 @@ import { MongoClient } from "mongodb";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 
 const client = new MongoClient(process.env.MONGODB_URI as string);
-const db = client.db('GreenBasket');
+const db = client.db("GreenBasket");
 
 export const auth = betterAuth({
-    emailAndPassword: { 
+      emailAndPassword: { 
     enabled: true, 
   }, 
   socialProviders: { 
