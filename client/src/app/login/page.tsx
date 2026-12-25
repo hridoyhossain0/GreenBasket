@@ -1,25 +1,28 @@
+"use client";
+
 import { Suspense } from 'react';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { useAuth } from '@/lib/auth';
+import { authClient } from '@/lib/auth-client';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const router = useRouter();
-  const { login, error: authError } = useAuth();
+  const [authError, setAuthError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
+    setAuthError(null);
     try {
-      await login({ email, password });
+      await authClient.signIn.email({ email, password });
       router.push('/');
     } catch (err) {
-      console.error('Login failed:', err);
+      setAuthError(err instanceof Error ? err.message : 'Login failed');
     } finally {
       setIsLoading(false);
     }
@@ -41,7 +44,7 @@ export default function LoginPage() {
             type="email"
             placeholder="Enter your email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEmail(e.target.value)}
             required
             disabled={isLoading}
           />
@@ -49,7 +52,7 @@ export default function LoginPage() {
             type="password"
             placeholder="Enter your password"
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPassword(e.target.value)}
             required
             disabled={isLoading}
           />
@@ -58,12 +61,6 @@ export default function LoginPage() {
             {isLoading ? 'Signing in...' : 'Sign In'}
           </Button>
         </form>
-
-        <div className="text-center mt-6">
-          <p className="text-sm text-gray-500">
-            Don't have an account? <a href="/register" className="font-medium text-blue-600 hover:text-blue-700">Register</a>
-          </p>
-        </div>
       </div>
     </div>
   );

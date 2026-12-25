@@ -1,7 +1,10 @@
+"use client";
+
 import { Suspense } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchCart } from '@/lib/api';
 import { useEffect, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { formatPrice } from '@/lib/utils';
 
 export default function CartPage() {

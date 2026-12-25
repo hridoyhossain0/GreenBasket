@@ -107,34 +107,59 @@ UI status label mapping (use the friendly UI label in badges, tables and action 
 
 Allowed transitions, actor rules, customer cancellation cutoff, COD payment transition and refund handling are locked in `decisions.md` §6 and must be enforced server-side. Store Manager can transition only orders belonging to assigned store. Dashboard definitions for pending/completed/cancelled counts, total sales and revenue are in `database.md` §6.
 
-## 5. Store Manager workflows
+## 5. Customer workflows
+### Dashboard and My Orders
+- The Customer dashboard loads `/customer/overview` for total, pending, completed and cancelled counts plus the five most recent orders.
+- Dashboard metrics, quick actions and recent order rows link to `/customer/orders`, `/customer/orders/:orderId` and `/customer/profile`.
+- My Orders loads `GET /orders/me` with server pagination (`page`, `limit`) and an optional `status` filter from the OrderStatus whitelist. Only orders owned by the signed-in Customer are returned.
+- Loading skeletons, retryable error cards, and tailored empty states (no orders vs no orders matching the selected status) are shown responsively.
+
+### Order details, tracking and cancellation
+- Order details load `GET /orders/:orderId`, verifying Customer ownership on the server before returning products, quantities, delivery information, payment information and status history.
+- Tracking renders the current backend order status against the locked lifecycle stages (`PENDING` → `CONFIRMED` → `PROCESSING` → `READY_FOR_DELIVERY` → `OUT_FOR_DELIVERY` → `DELIVERED`) with timestamps from status history; cancelled/rejected orders show a terminal banner and history instead of active tracking.
+- Cancellation is offered only when the order is own `PENDING`/`CONFIRMED` and COD or unpaid online (`UNPAID`/`PENDING`). Destructive confirmation is required. The UI calls `POST /orders/:orderId/cancel` and replaces its order state with the authoritative server response; it never derives or submits order/payment status fields.
+- Paid online orders, processing-or-later orders, and terminal orders explain why self-cancellation is unavailable.
+
+### Customer profile
+- Profile view/update uses shared `GET/PATCH /users/me`, allowing display name and photo URL changes only.
+- Email is read-only in the form; role, status and ownership fields remain server-managed and validation errors are shown clearly.
+
+## 6. Store Manager workflows
+### Product listing and inventory
+- Manager product list is searchable (`q`), filterable by `isActive`, and paginated with live total metadata; results always belong to the assigned store.
+- Stock quantity and low-stock threshold can be updated from the product actions; availability labels (`IN_STOCK`, `LOW_STOCK`, `OUT_OF_STOCK`) reflect server-computed state.
+- Publish/unpublish toggles `isActive`; archive requires confirmation and is a soft delete.
+- Unauthorized roles, missing store assignment and inactive stores show explicit states instead of an empty table; profile access remains available.
+
 ### Add product
 1. Manager opens Add Product.
-2. Uploads image; selects category; enters name, description, unit, regular price, optional discounted price and stock. The assigned store is shown read-only.
+2. Uploads an image (JPEG/PNG/WebP, max 5 MB and 4096×4096; client validates dimensions and the server verifies file signature and metadata). Selects category; enters name, description, unit, regular price, optional discounted price and stock. The assigned store is shown read-only.
 3. Server derives store ownership from authenticated manager assignment; do not trust a client-supplied store ID/name for authorization.
-4. Server validates values and image metadata, stores image through configured storage provider, creates product.
+4. Server validates values and image metadata, stores image through configured storage provider, creates product and writes an audit entry.
 5. UI shows toast and refreshes list.
 
 ### Edit/delete product
 - Manager loads only assigned-store products.
 - Edit submits validated changes; delete/archive uses confirmation.
-- Delete is a soft archive (`isActive: false`) that hides the product from the marketplace while preserving order history snapshots.
+- Delete is a soft archive (`isActive: false`) that hides the product from the marketplace while preserving order history snapshots and writes an audit entry.
 - Server checks ownership on every request.
 - List refreshes after successful mutation.
 
 ### Manage orders
-- Manager sees only orders containing items from assigned store.
-- Manager updates allowed lifecycle state.
+- Manager sees only orders containing items from assigned store, with status filter and pagination.
+- Manager opens order details to inspect customer/delivery information, line items, payment summary and status history.
+- Manager updates only lifecycle transitions allowed for their role and current order state; paid online orders hide cancellation actions. Destructive actions require confirmation.
 - Customer order view reflects updated status.
+- Profile view/update uses the shared `/users/me` endpoint; role and store assignment remain server-managed.
 
-## 6. Admin workflows
+## 7. Admin workflows
 - Overview requests aggregated platform metrics.
 - Manager list supports activation/deactivation with confirmation and immediate state refresh.
 - Transactions list supports payment-status filtering and pagination.
 - Profile can be viewed/updated through the shared `/users/me` endpoint.
 - Store creation and manager assignment are operational prerequisites; the assignment does not define the exact UI, so define an admin store-management workflow before implementation if needed.
 
-## 7. AI assistant workflow
+## 8. AI assistant workflow
 1. Customer opens assistant and asks a grocery-related question.
 2. Frontend sends message and minimal relevant context to backend.
 3. Backend validates length/rate limits and retrieves relevant catalogue data when product recommendations are requested.
@@ -143,14 +168,14 @@ Allowed transitions, actor rules, customer cancellation cutoff, COD payment tran
 6. UI displays recommendations linked to real product pages.
 7. On quota/network failure, show retry and fallback message; never fabricate product availability or price.
 
-## 8. Empty, error and recovery paths
+## 9. Empty, error and recovery paths
 - No products, empty cart, no orders, no search results, no transactions: show tailored empty state.
 - Network/server error: show retry and safe message.
 - Session expired: preserve safe return route and re-authenticate.
 - Payment pending/unknown: show “verification pending”; query server order/payment status rather than trusting URL query parameters.
 
 
-## 9. Better Auth token lifecycle for API requests
+## 10. Better Auth token lifecycle for API requests
 1. User authenticates through Better Auth; its session cookie is maintained according to Better Auth cookie settings.
 2. Client obtains an API JWT through the Better Auth JWT plugin token endpoint.
 3. Client sends `Authorization: Bearer <JWT>` to Express domain API endpoints.

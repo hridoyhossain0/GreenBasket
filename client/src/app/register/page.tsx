@@ -1,9 +1,11 @@
+"use client";
+
 import { Suspense } from 'react';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { useAuth } from '@/lib/auth';
+import { authClient } from '@/lib/auth-client';
 
 export default function RegisterPage() {
   const [name, setName] = useState('');
@@ -11,16 +13,17 @@ export default function RegisterPage() {
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const router = useRouter();
-  const { register } = useAuth();
+  const [authError, setAuthError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
+    setAuthError(null);
     try {
-      await register({ name, email, password });
+      await authClient.signUp.email({ name, email, password });
       router.push('/');
     } catch (err) {
-      console.error('Registration failed:', err);
+      setAuthError(err instanceof Error ? err.message : 'Registration failed');
     } finally {
       setIsLoading(false);
     }
@@ -31,12 +34,18 @@ export default function RegisterPage() {
       <div className="max-w-md w-full bg-white rounded-lg shadow-sm p-8 border border-gray-200">
         <h2 className="text-2xl font-bold text-gray-900 mb-6 text-center">Create Account</h2>
 
+        {authError && (
+          <div className="bg-red-100 text-red-800 p-4 rounded-md mb-6 border border-red-300">
+            <p className="text-sm">{authError}</p>
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} className="space-y-5">
           <Input
             type="text"
             placeholder="Enter your name"
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setName(e.target.value)}
             required
             disabled={isLoading}
           />
@@ -44,7 +53,7 @@ export default function RegisterPage() {
             type="email"
             placeholder="Enter your email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEmail(e.target.value)}
             required
             disabled={isLoading}
           />
@@ -52,7 +61,7 @@ export default function RegisterPage() {
             type="password"
             placeholder="Enter your password"
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPassword(e.target.value)}
             required
             disabled={isLoading}
           />
@@ -61,12 +70,6 @@ export default function RegisterPage() {
             {isLoading ? 'Creating account...' : 'Create Account'}
           </Button>
         </form>
-
-        <div className="text-center mt-6">
-          <p className="text-sm text-gray-500">
-            Already have an account? <a href="/login" className="font-medium text-blue-600 hover:text-blue-700">Sign in</a>
-          </p>
-        </div>
       </div>
     </div>
   );

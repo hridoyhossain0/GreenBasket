@@ -82,11 +82,13 @@ The navbar count for a Customer comes from `GET /cart`. Guests display `0` and m
 
 | Method | Endpoint | Access | Purpose |
 |---|---|---|---|
-| GET | `/orders/me` | Customer | Own order history |
+| GET | `/orders/me` | Customer | Own order history with optional `status` filter and pagination |
 | GET | `/orders/:orderId` | Owner / assigned manager / admin | Authorized order detail |
 | POST | `/orders/:orderId/cancel` | Customer, eligible state | Cancel own eligible order |
 | GET | `/manager/orders` | Store Manager | Assigned-store orders |
 | PATCH | `/manager/orders/:orderId/status` | Assigned Store Manager | Transition order status |
+
+`GET /orders/me` accepts `page` and `limit` (defaults `1` and `12`) plus an optional `status` matching the OrderStatus enum (`PENDING`, `CONFIRMED`, `PROCESSING`, `READY_FOR_DELIVERY`, `OUT_FOR_DELIVERY`, `DELIVERED`, `CANCELLED`, `REJECTED`). It returns only orders owned by the authenticated customer with pagination metadata. `GET /orders/:orderId` returns `404 ORDER_ACCESS_DENIED` when a customer requests another customer's order. Customer self-cancellation is allowed only for own orders in `PENDING` or `CONFIRMED` status that are COD or unpaid online (`paymentStatus` `UNPAID`/`PENDING`); paid online orders and processing-or-later states return `409 ORDER_NOT_CANCELLABLE`. The server ignores any client-supplied status or payment fields and applies the locked lifecycle, stock release, and audit log rules.
 
 Status update body: `{ "status": "CONFIRMED" }`. Server enforces state transition and store ownership. For COD orders, transitioning to `DELIVERED` also records payment status `PAID` in the same transition.
 
@@ -107,8 +109,15 @@ Status update body: `{ "status": "CONFIRMED" }`. Server enforces state transitio
 | PATCH | `/manager/products/:productId` | Store Manager | Update owned product |
 | DELETE | `/manager/products/:productId` | Store Manager | Archive/deactivate owned product (soft delete) |
 | POST | `/uploads/product-image` | Store Manager | Upload validated product image |
+| GET | `/media/products/:filename` | Public | Serve locally stored product image |
 
-Product create/update fields: categoryId, name, description, unit, regularPriceMinor, optional discountedPriceMinor, stockQuantity, optional lowStockThreshold, image reference. Store ownership comes from authenticated manager assignment, not request body. `DELETE` is a soft archive (`isActive: false`); products referenced by orders are never hard-deleted.
+Product create/update fields: categoryId, name, description, unit, regularPriceMinor, optional discountedPriceMinor, stockQuantity, optional lowStockThreshold, image reference. Store ownership comes from authenticated manager assignment, not request body. `DELETE` is a soft archive (`isActive: false`); products referenced by orders are never hard-deleted. Product create, update and archive run transactionally and write product audit log entries.
+
+`GET /manager/products` accepts `q` (case-insensitive escaped search over product name, normalized name and description; max 120 characters), `isActive` (`true` to include only published products, `false` for archived/unpublished products), `page` and `limit` (default 12, max 50). Results are always scoped to the manager's assigned store. Stock and availability updates use `PATCH /manager/products/:productId` with validated fields such as `stockQuantity`, `lowStockThreshold` and `isActive`; the server rejects store-ownership changes and client-supplied prices in unsupported fields.
+
+Order listing: `GET /manager/orders` accepts optional `status`, `page` and `limit`, scoped to the manager's assigned store. Order details use `GET /orders/:orderId` (assigned manager allowed). Status updates use the locked lifecycle; managers cannot perform Admin-only transitions such as cancelling a `READY_FOR_DELIVERY` order.
+
+Upload validation: `POST /uploads/product-image` accepts one multipart `file` field containing JPEG, PNG or WebP (verified by magic bytes; declared MIME must match when present), up to 5 MB and 4096×4096 pixels. The server generates the storage key. Local development stores files under `server/.uploads` and serves them read-only through `/media/products/:filename` with `nosniff`, a restrictive CSP and validated content types; production may use R2 via the documented upload environment variables.
 
 ## 7. Admin
 

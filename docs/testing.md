@@ -57,13 +57,25 @@ Verify business correctness, security boundaries, responsive usability and produ
 - Repeated checkout request does not create duplicate orders.
 - Stock race condition does not oversell.
 
-### Orders and manager
+### Orders, customer and manager
 - Customer sees only own orders.
-- Customer cannot cancel non-cancellable state.
+- Customer order listing supports status filtering and pagination with pagination metadata scoped to the signed-in customer.
+- Customer order detail includes items, delivery, payment and status history; another customer's order returns `404 ORDER_ACCESS_DENIED`.
+- Customer cannot cancel non-cancellable state: only own `PENDING`/`CONFIRMED` COD or unpaid online orders can be cancelled; paid online and processing-or-later orders return `409 ORDER_NOT_CANCELLABLE`.
+- Successful customer cancellation transitions to `CANCELLED`, releases reserved stock exactly once, writes an audit log, and ignores client-supplied status/payment fields; repeated cancellation is rejected without double stock release.
+- Customer profile view/update uses `/users/me`; role/status escalation or invalid name/photo URL payloads are rejected.
 - Manager sees only assigned-store orders.
+- Manager product list search/filter/pagination is tenant-scoped; create/edit/archive and stock/availability changes update only owned products and record audit logs.
 - Manager cannot edit/delete another store's product by changing ID.
 - Invalid order state transition is rejected.
 - Order history records actor and timestamp.
+- Order detail exposes customer/delivery fields only for orders in the manager's assigned store.
+
+### Uploads and media
+- Product image upload requires Store Manager JWT plus an assigned active store; ownership is checked before validation/storage.
+- Magic-byte detection accepts JPEG, PNG and WebP only; declared MIME mismatch, SVG/HTML payloads and malformed images are rejected.
+- Files over 5 MB return `413 FILE_TOO_LARGE`; dimensions over 4096×4096 return `INVALID_IMAGE_DIMENSIONS`.
+- Storage keys are server-generated UUIDs; local media is served read-only with safe content type, `nosniff`, CSP and immutable caching.
 
 ### Payments
 - COD order creation.
@@ -109,11 +121,13 @@ Verify business correctness, security boundaries, responsive usability and produ
 
 ## 4. Suggested E2E scenarios
 1. Customer registers, logs in, browses, adds product, checks out with COD and sees order.
-2. Customer checks out with SSLCommerz sandbox and sees verified result.
-3. Manager logs in, creates product, edits it and processes an order for assigned store.
-4. Manager attempts another store's product/order and is denied.
-5. Admin logs in, sees live overview, deactivates a manager and filters transactions.
-6. Customer uses AI assistant to request a weekly grocery list and catalogue suggestions.
+2. Customer opens My Orders, filters by status, opens order details, tracks status and cancels an eligible COD order with confirmation; cancelled tracking reflects the server state.
+3. Customer checks out with SSLCommerz sandbox and sees verified result, then follows the order tracking link from the result page.
+4. Customer views and updates profile display name/photo URL and sees the header name refresh.
+5. Manager logs in, creates product, edits it and processes an order for assigned store.
+6. Manager attempts another store's product/order and is denied.
+7. Admin logs in, sees live overview, deactivates a manager and filters transactions.
+8. Customer uses AI assistant to request a weekly grocery list and catalogue suggestions.
 
 ## 5. Test data strategy
 - Use an isolated MongoDB Atlas test database or a local replica set and deterministic fixtures. Access collections through the Native Driver; no ORM/ODM test layer.

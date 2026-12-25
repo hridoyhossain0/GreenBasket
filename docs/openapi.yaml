@@ -468,7 +468,12 @@ paths:
     get:
       tags: [Orders]
       summary: Get own order history
+      description: Returns only the authenticated customer's orders, newest first. Supports optional status filtering and pagination.
       parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/OrderStatus'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Limit'
       responses:
@@ -616,6 +621,17 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Limit'
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 120
+          description: Case-insensitive escaped search across product name, normalized name and description.
+        - name: isActive
+          in: query
+          schema:
+            type: boolean
+          description: Filter by published/active (`true`) or archived/unpublished (`false`) state.
       responses:
         '200':
           description: Assigned-store products
@@ -755,6 +771,44 @@ paths:
           $ref: '#/components/responses/PayloadTooLarge'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+
+  /media/products/{filename}:
+    get:
+      tags: [Store Manager]
+      summary: Serve locally stored product image
+      security: []
+      parameters:
+        - name: filename
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[a-f0-9-]{36}\.(jpg|png|webp)$'
+      responses:
+        '200':
+          description: Product image bytes
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            X-Content-Type-Options:
+              schema:
+                type: string
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /api/v1/manager/orders:
     get:

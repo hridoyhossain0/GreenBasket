@@ -59,6 +59,103 @@ export async function getAccessToken(): Promise<string | null> {
  * Calls the Express API and unwraps the `{ success, data, meta }` envelope.
  * Authenticated calls attach a fresh Better Auth JWT as a Bearer token.
  */
+export interface ProductListItem {
+  productId: string;
+  name: string;
+  description: string;
+  price: number;
+  discountPrice?: number | null;
+  images?: string[];
+}
+
+export interface CartItem {
+  productId: string;
+  productName: string;
+  imageUrl: string;
+  unit: string;
+  quantity: number;
+  regularPriceMinor: number;
+  discountedPriceMinor?: number | null;
+  unitPriceMinor: number;
+  lineTotalMinor: number;
+  stockQuantity: number;
+}
+
+export interface Cart {
+  storeId: string | null;
+  storeName: string | null;
+  items: CartItem[];
+  itemCount: number;
+  subtotalMinor: number;
+  discountMinor: number;
+  updatedAt: string;
+}
+
+export async function fetchProducts(
+  page?: number,
+  limit?: number,
+  category?: string,
+  search?: string,
+) {
+  const res = await fetch(`${API_BASE_URL}/products`, {
+    credentials: 'include',
+    method: 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+  });
+  if (!res.ok) throw new Error('Failed to fetch products');
+  return res.json();
+}
+
+export async function fetchCart() {
+  const res = await fetch(`${API_BASE_URL}/cart/me`, {
+    credentials: 'include',
+    method: 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+  });
+  if (!res.ok) throw new Error('Failed to fetch cart');
+  return res.json();
+}
+
+export async function fetchProductById(id: string) {
+  const res = await fetch(`${API_BASE_URL}/products/${id}`, {
+    credentials: 'include',
+    method: 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+  });
+  if (!res.ok) throw new Error('Failed to fetch product');
+  return res.json();
+}
+
+export async function fetchCustomerOverview() {
+  const res = await fetch(`${API_BASE_URL}/user/overview`, {
+    credentials: 'include',
+    method: 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+  });
+  if (!res.ok) throw new Error('Failed to fetch customer overview');
+  return res.json();
+}
+
+export async function fetchManagerOverview() {
+  const res = await fetch(`${API_BASE_URL}/manager/overview`, {
+    credentials: 'include',
+    method: 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+  });
+  if (!res.ok) throw new Error('Failed to fetch manager overview');
+  return res.json();
+}
+
 export async function apiFetch<T>(
   path: string,
   init: RequestInit & { auth?: boolean } = {},

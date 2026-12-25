@@ -5,6 +5,7 @@ import "./globals.css";
 import Footer from "@/components/layout/footer";
 import Navbar from "@/components/layout/navbar";
 import Toaster from "@/components/shared/toaster";
+import Providers from "@/providers/providers";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -28,7 +29,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        
+        <Providers>
          <Suspense fallback={<div className="h-[116px] border-b border-[#e8eee7] bg-white" />}>
            <Navbar />
          </Suspense>
@@ -37,7 +38,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </main>
       <Footer />
       <Toaster />
-
+        </Providers>
       </body>
     </html>
   );

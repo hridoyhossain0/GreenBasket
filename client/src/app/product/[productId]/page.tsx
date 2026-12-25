@@ -1,12 +1,22 @@
+"use client";
+
 import { Suspense } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchProductById } from '@/lib/api';
-import { useParams } from 'react-router-dom';
-import { addToCart } from '@/lib/cart';
+import { useParams } from 'next/navigation';
 
 export default function ProductDetailPage() {
-  const { productId } = useParams<{ productId: string }>();
+  return (
+    <Suspense fallback={<div className="min-h-[600px] flex items-center justify-center"><Loader2 className="w-12 h-12 animate-spin text-gray-400" /></div>}>
+      <ProductDetailContent />
+    </Suspense>
+  );
+}
+
+function ProductDetailContent() {
+  const params = useParams();
+  const productId = params?.productId as string;
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['product', productId],
     queryFn: async () => {

@@ -92,6 +92,8 @@ Unique index on `customerId`. Each cart line has a stable `itemId` used by `/car
 ```
 Indexes: unique `orderNumber`; `{ customerId, createdAt: -1 }`; `{ storeId, status, createdAt: -1 }`; `{ paymentStatus, createdAt }`; `{ checkoutGroupId }`.
 
+Internal field `stockReleasedAt: Date | null` (never returned in API `Order` responses) marks idempotent stock release for cancelled/rejected/failed orders.
+
 ### `payments`
 ```js
 {
@@ -105,6 +107,15 @@ Indexes: unique `orderNumber`; `{ customerId, createdAt: -1 }`; `{ storeId, stat
 }
 ```
 Indexes: unique `transactionId` where present; unique `orderId` (one payment attempt per order); `{ customerId, createdAt: -1 }`; `{ status, createdAt }`. Do not store card data or unnecessary sensitive gateway payloads.
+
+### `checkoutIdempotencyKeys`
+```js
+{
+  _id, customerId, key, scope: "CHECKOUT_ORDER" | "PAYMENT_INITIATE",
+  payloadHash, result, createdAt, expiresAt
+}
+```
+Unique index on `{ customerId, scope, key }`; TTL index on `expiresAt` with `expireAfterSeconds: 0` (expiry set to 48 hours to retain keys for at least 24 hours). Repeating the same key for the same customer, scope and payload returns the stored `result`; reuse with a different payload returns `409 IDEMPOTENCY_CONFLICT`.
 
 ### Better Auth-managed auth collections
 Better Auth's MongoDB adapter owns its auth collections (including user, session, account, verification, JWKS and any reset/verification token records according to the installed version) and their indexes/TTL behavior. Do not duplicate or manually redefine these schemas. Extend the Better Auth `user` model only through its supported additional-fields configuration for GreenBasket fields (`role`, `status`, `assignedStoreId`) and add required indexes on the actual configured collection name. Authorization must still check current user status and session/JWT validity for sensitive operations.
@@ -135,9 +146,9 @@ Append-only. Record manager activation/deactivation, product changes, order stat
 - `regularPriceMinor > 0`.
 - If discounted price exists: `0 < discountedPriceMinor < regularPriceMinor`.
 - `quantity` is a positive integer and bounded.
-- `lineSubtotal = unitPrice × quantity`.
-- Discount, delivery fee and final amount are calculated on server.
-- `total = subtotal - discount + deliveryFee`, with explicit rounding policy.
+- `unitPrice = discountedPrice ?? regularPrice`; `lineSubtotal = regularPrice × quantity` (pre-discount); `line.discount = (regularPrice - unitPrice) × quantity`; `lineTotal = lineSubtotal - line.discount = unitPrice × quantity`.
+- `subtotal = Σ lineSubtotal`; `discount = Σ line.discount`; `deliveryFee = (subtotal - discount >= FREE_DELIVERY_THRESHOLD_MINOR) ? 0 : DELIVERY_FEE_MINOR`; `total = subtotal - discount + deliveryFee`.
+- Discount, delivery fee and final amount are calculated on server; all arithmetic uses integer paisa (round half-up if a percentage bonus is added later).
 - Payment amount must equal order payable amount and currency must match.
 
 ## 6. MongoDB aggregation use cases

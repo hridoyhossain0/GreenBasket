@@ -1,15 +1,25 @@
 "use client"
 import { Loader2 } from 'lucide-react';
+import { Suspense } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useRouter } from 'next/navigation';
 import { fetchProducts, type ProductListItem } from '@/lib/api';
 import { useDebounce } from '@/lib/hooks';
 
 export default function ShopPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  return (
+    <Suspense fallback={<div className="min-h-[600px] flex items-center justify-center"><Loader2 className="w-12 h-12 animate-spin text-gray-400" /></div>}>
+      <ShopContent />
+    </Suspense>
+  );
+}
+
+function ShopContent() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
   const query = searchParams.get('q') || '';
   const category = searchParams.get('category') || '';
-  const page = Number(searchParams.get('page') || '1');
+  const page = searchParams.get('page') ? Number(searchParams.get('page') || '1') : 1;
   const limit = Number(searchParams.get('limit') || '12');
 
   const { data, isLoading, isError, error } = useQuery({
@@ -36,12 +46,22 @@ export default function ShopPage() {
 
   const debouncedQuery = useDebounce(query, 300);
 
-  const navigate = useNavigate();
+  const updateParams = (newParams: Record<string, string>) => {
+    const params = new URLSearchParams(searchParams.toString());
+    Object.entries(newParams).forEach(([key, value]) => {
+      if (value) {
+        params.set(key, value);
+      } else {
+        params.delete(key);
+      }
+    });
+    router.push(`?${params.toString()}`);
+  };
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const newQuery = (e.target as HTMLFormElement).querySelector('input')?.value || '';
-    setSearchParams({
+    updateParams({
       q: newQuery,
       category,
       page: '1',
@@ -51,7 +71,7 @@ export default function ShopPage() {
 
   const handleCategoryChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const newCategory = e.target.value || '';
-    setSearchParams({
+    updateParams({
       q: debouncedQuery,
       category: newCategory,
       page: '1',
@@ -60,7 +80,7 @@ export default function ShopPage() {
   };
 
   const handlePageChange = (newPage: number) => {
-    setSearchParams({
+    updateParams({
       q: debouncedQuery,
       category,
       page: String(newPage),
@@ -69,12 +89,7 @@ export default function ShopPage() {
   };
 
   const handleResetFilters = () => {
-    setSearchParams({
-      q: '',
-      category: '',
-      page: '1',
-      limit: '12',
-    });
+    router.push('/shop');
   };
 
   let products: ProductListItem[] = [];
@@ -129,14 +144,14 @@ export default function ShopPage() {
                 type="text"
                 placeholder="Search products..."
                 defaultValue={debouncedQuery}
-                onInput={(e) => setSearchParams({
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) => updateParams({
                   q: e.target.value,
                   category,
                   page: '1',
                   limit: '12',
                 })}
                 className="pl-10 w-full rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:outline-none py-3 px-4"
-                maxLength="100"
+                maxLength={100}
               />
             </div>
 
