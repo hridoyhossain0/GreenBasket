@@ -1,18 +1,36 @@
-import { redirect } from "next/navigation";
+"use client";
 
-type SearchParams = Record<string, string | string[] | undefined>;
+import { Suspense, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Loader2 } from "lucide-react";
 
-function pick(value: string | string[] | undefined): string | undefined {
-  return typeof value === "string" ? value : undefined;
+function LoginRedirect() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const returnTo =
+    searchParams.get("returnTo") ||
+    searchParams.get("callbackURL") ||
+    searchParams.get("redirect");
+
+  useEffect(() => {
+    const query = returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : "";
+    router.replace(`/sign-in${query}`);
+  }, [router, returnTo]);
+
+  return (
+    <main className="grid min-h-[70vh] place-items-center bg-[#fbfcf8] px-5">
+      <div className="flex items-center gap-3 text-sm font-bold text-[#58715a]">
+        <Loader2 size={20} className="animate-spin text-[#28733a]" />
+        Redirecting to sign in...
+      </div>
+    </main>
+  );
 }
 
-export default async function LoginRedirectPage({
-  searchParams,
-}: {
-  searchParams: Promise<SearchParams>;
-}) {
-  const params = await searchParams;
-  const returnTo = pick(params.returnTo) || pick(params.callbackURL) || pick(params.redirect);
-  const query = returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : "";
-  redirect(`/sign-in${query}`);
+export default function LoginRedirectPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginRedirect />
+    </Suspense>
+  );
 }
