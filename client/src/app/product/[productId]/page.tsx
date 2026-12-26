@@ -3,8 +3,8 @@
 import { Suspense } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
-import { fetchProductById } from '@/lib/api';
 import { useParams } from 'next/navigation';
+import { API_BASE_URL } from '@/lib/api';
 
 export default function ProductDetailPage() {
   return (
@@ -20,13 +20,11 @@ function ProductDetailContent() {
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['product', productId],
     queryFn: async () => {
-      const res = await fetch(`/api/v1/products/${productId}`, {
+      const res = await fetch(`${API_BASE_URL}/products/${productId}`, {
         credentials: 'include',
       });
       if (!res.ok) {
-        throw new Error(
-          isError ? (error instanceof Error ? error.message : 'Unknown error') : 'Failed to load product'
-        );
+        throw new Error('Failed to load product');
       }
       return res.json();
     },

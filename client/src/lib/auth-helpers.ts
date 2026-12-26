@@ -22,7 +22,13 @@ export function safeReturnTo(value: string | null | undefined, fallback = ""): s
 export function dashboardForRole(role: string | null | undefined): string {
   if (role === "ADMIN") return "/admin";
   if (role === "STORE_MANAGER") return "/manager";
-  return "/customer";
+  if (role === "CUSTOMER") return "/customer";
+  // Unknown/missing role: send to resolver page (it will fetch the real role from API).
+  return "/dashboard";
+}
+
+export function isKnownRole(role: string | null | undefined): role is UserRole {
+  return role === "ADMIN" || role === "STORE_MANAGER" || role === "CUSTOMER";
 }
 
 export function signInHref(returnTo?: string | null): string {
@@ -33,5 +39,6 @@ export function signInHref(returnTo?: string | null): string {
 export function roleLabel(role: string | null | undefined): string {
   if (role === "ADMIN") return "Admin";
   if (role === "STORE_MANAGER") return "Store Manager";
-  return "Customer";
+  if (role === "CUSTOMER") return "Customer";
+  return "Account";
 }

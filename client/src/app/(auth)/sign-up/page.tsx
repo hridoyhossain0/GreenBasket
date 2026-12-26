@@ -161,7 +161,8 @@ function SignUpContent() {
     try {
       const { error: socialError } = await authClient.signIn.social({
         provider: "google",
-        callbackURL: returnTo || "/customer",
+        // Use the shared dashboard resolver; it routes by real role after the session is established.
+        callbackURL: returnTo || "/dashboard",
       });
       if (socialError) {
         const message = socialError.message || "Google sign-up is unavailable right now.";

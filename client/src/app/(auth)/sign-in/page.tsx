@@ -97,7 +97,8 @@ function SignInContent() {
     setError("");
     setGoogleLoading(true);
     try {
-      const callbackURL = returnTo || "/customer";
+      // Use the shared dashboard resolver; it routes by real role after the session is established.
+      const callbackURL = returnTo || "/dashboard";
       const { error: socialError } = await authClient.signIn.social({
         provider: "google",
         callbackURL,
@@ -236,6 +237,34 @@ function SignInContent() {
         <span className="h-px flex-1 bg-gray-200" />
         or continue with
         <span className="h-px flex-1 bg-gray-200" />
+      </div>
+
+      <div className="mb-4 rounded-xl border border-[#DCE8D8] bg-[#F7FAF4] p-4">
+        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#55705E]">Demo credentials</p>
+        <div className="mt-3 space-y-2 text-sm text-[#294436]">
+          <button
+            type="button"
+            onClick={() => {
+              setEmail("hridoyhossain00r@gmail.com");
+              setPassword("AAss1234");
+              setError("");
+            }}
+            className="w-full rounded-lg border border-[#E3EADF] bg-white px-3 py-2 text-left transition hover:bg-[#F3F8F1]"
+          >
+            <span className="font-semibold">Admin:</span> hridoyhossain00r@gmail.com / AAss1234
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setEmail("hridoyhossain000r@gmail.com");
+              setPassword("AAss1234");
+              setError("");
+            }}
+            className="w-full rounded-lg border border-[#E3EADF] bg-white px-3 py-2 text-left transition hover:bg-[#F3F8F1]"
+          >
+            <span className="font-semibold">Store Manager:</span> hridoyhossain000r@gmail.com / AAss1234
+          </button>
+        </div>
       </div>
 
       <button

@@ -1,331 +1,479 @@
-"use client"
-import { Loader2 } from 'lucide-react';
-import { Suspense } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { useSearchParams, useRouter } from 'next/navigation';
-import { fetchProducts, type ProductListItem } from '@/lib/api';
-import { useDebounce } from '@/lib/hooks';
+"use client";
 
-export default function ShopPage() {
+import { Suspense, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { motion, useReducedMotion } from "framer-motion";
+import { AlertCircle, ArrowRight, Filter, Loader2, RefreshCw, Search, ShoppingBasket, SlidersHorizontal, X } from "lucide-react";
+
+import { getErrorMessage } from "@/lib/api";
+import {
+  formatPrice,
+  getProductCategories,
+  getProducts,
+  productCategoryName,
+  productDiscountPercent,
+  productDiscountPrice,
+  productIsAvailable,
+  type Category,
+  type Product,
+  type ProductQuery,
+  type ProductSort,
+} from "@/lib/products";
+import { handleAddToCart } from "@/lib/cart";
+import { authClient } from "@/lib/auth-client";
+
+const SORT_OPTIONS: Array<{ value: ProductSort; label: string }> = [
+  { value: "newest", label: "Newest" },
+  { value: "price_asc", label: "Price: low to high" },
+  { value: "price_desc", label: "Price: high to low" },
+  { value: "name_asc", label: "Name: A-Z" },
+  { value: "discount_desc", label: "Biggest discount" },
+];
+
+function readSort(value: string | null): ProductSort {
+  return SORT_OPTIONS.some((o) => o.value === value) ? (value as ProductSort) : "newest";
+}
+
+function ProductCard({
+  product,
+  onAdd,
+  adding,
+}: {
+  product: Product;
+  onAdd: (product: Product) => void;
+  adding: boolean;
+}) {
+  const available = productIsAvailable(product);
+  const discountPrice = productDiscountPrice(product) ?? product.price;
+  const discountPct = productDiscountPercent(product);
+
   return (
-    <Suspense fallback={<div className="min-h-[600px] flex items-center justify-center"><Loader2 className="w-12 h-12 animate-spin text-gray-400" /></div>}>
-      <ShopContent />
-    </Suspense>
+    <article className="group flex h-full flex-col overflow-hidden rounded-3xl border border-[#e6ede2] bg-white shadow-[0_8px_30px_rgba(25,55,31,.04)] transition hover:-translate-y-0.5 hover:shadow-[0_14px_36px_rgba(25,55,31,.08)]">
+      <Link href={`/products/${encodeURIComponent(product._id)}`} className="relative block aspect-[4/3.6] overflow-hidden bg-[#f4f8f2]">
+        {product.image ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={product.image}
+            alt={product.name}
+            className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
+            loading="lazy"
+          />
+        ) : (
+          <div className="grid h-full w-full place-items-center text-[#8aa28c]">
+            <ShoppingBasket size={34} />
+          </div>
+        )}
+        <div className="absolute left-3 top-3 flex flex-wrap gap-2">
+          {discountPct > 0 && (
+            <span className="rounded-full bg-[#f0a23a] px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-white shadow-sm">
+              {discountPct}% off
+            </span>
+          )}
+          {!available && (
+            <span className="rounded-full bg-[#5f6f62]/90 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-white">
+              Out of stock
+            </span>
+          )}
+        </div>
+      </Link>
+
+      <div className="flex flex-1 flex-col p-4">
+        <p className="text-[10px] font-extrabold uppercase tracking-[.18em] text-[#7a9a67]">
+          {productCategoryName(product)}
+        </p>
+        <Link href={`/products/${encodeURIComponent(product._id)}`} className="mt-1 line-clamp-2 text-sm font-extrabold text-[#203b27] hover:text-[#28733a]">
+          {product.name}
+        </Link>
+        <p className="mt-1 text-xs text-[#829084]">{product.unit}</p>
+        <p className="mt-2 line-clamp-2 text-xs leading-5 text-[#708272]">{product.description}</p>
+
+        <div className="mt-auto pt-4">
+          <div className="flex items-end gap-2">
+            <span className="text-lg font-black text-[#245d31]">{formatPrice(discountPrice)}</span>
+            {discountPct > 0 && <span className="pb-0.5 text-xs text-[#97a599] line-through">{formatPrice(product.price)}</span>}
+          </div>
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              onClick={() => onAdd(product)}
+              disabled={!available || adding}
+              className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-[#28733a] px-4 py-2.5 text-xs font-extrabold text-white transition hover:bg-[#1f5d2f] disabled:cursor-not-allowed disabled:bg-[#c8d5c5] disabled:text-[#6e7e70]"
+            >
+              {adding ? <Loader2 size={14} className="animate-spin" /> : <ShoppingBasket size={14} />}
+              {available ? "Add to cart" : "Unavailable"}
+            </button>
+            <Link
+              href={`/products/${encodeURIComponent(product._id)}`}
+              className="inline-flex items-center justify-center rounded-full border border-[#d6e4d2] bg-white px-4 py-2.5 text-xs font-bold text-[#2c6b3c] transition hover:bg-[#f2f8ef]"
+              aria-label={`View ${product.name}`}
+            >
+              <ArrowRight size={15} />
+            </Link>
+          </div>
+        </div>
+      </div>
+    </article>
   );
 }
 
 function ShopContent() {
-  const searchParams = useSearchParams();
   const router = useRouter();
-  const query = searchParams.get('q') || '';
-  const category = searchParams.get('category') || '';
-  const page = searchParams.get('page') ? Number(searchParams.get('page') || '1') : 1;
-  const limit = Number(searchParams.get('limit') || '12');
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const reducedMotion = useReducedMotion();
+  const { data: session } = authClient.useSession();
+  const sessionRole = (session?.user as { role?: string } | undefined)?.role;
+  const isCustomer = sessionRole === "CUSTOMER";
 
-  const { data, isLoading, isError, error } = useQuery({
-    queryKey: ['products', 'list', { query, category, page, limit }],
-    queryFn: async () => {
-      const res = await fetch('/api/v1/products', {
-        credentials: 'include',
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      });
-      if (!res.ok) {
-        throw new Error(
-          isError ? (error instanceof Error ? error.message : 'Unknown error') : 'Failed to load products'
-        );
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+  const [addingProductId, setAddingProductId] = useState<string | null>(null);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+
+  const q = searchParams.get("q") ?? "";
+  const categoryId = searchParams.get("categoryId") ?? "";
+  const discounted = searchParams.get("discounted") === "true";
+  const inStock = searchParams.get("inStock") === "true";
+  const sort = readSort(searchParams.get("sort"));
+  const page = Math.max(1, Number(searchParams.get("page") || "1") || 1);
+  // search input is uncontrolled; URL param `q` is the source of truth.
+
+  const updateParams = useCallback(
+    (patch: Record<string, string | null>) => {
+      const next = new URLSearchParams(searchParams.toString());
+      for (const [key, value] of Object.entries(patch)) {
+        if (value === null || value === "" || value === "false") next.delete(key);
+        else next.set(key, value);
       }
-      return res.json();
+      if (!("page" in patch)) next.set("page", "1");
+      const qs = next.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     },
-    staleTime: 60_000,
-    retry: 2,
-    enabled: query || category ? false : true,
-  });
+    [pathname, router, searchParams],
+  );
 
-  const debouncedQuery = useDebounce(query, 300);
+  useEffect(() => {
+    let cancelled = false;
+    getProductCategories()
+      .then((data) => {
+        if (!cancelled) setCategories(data);
+      })
+      .catch(() => {
+        /* category filter is optional */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-  const updateParams = (newParams: Record<string, string>) => {
-    const params = new URLSearchParams(searchParams.toString());
-    Object.entries(newParams).forEach(([key, value]) => {
-      if (value) {
-        params.set(key, value);
-      } else {
-        params.delete(key);
-      }
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) setLoading(true);
     });
-    router.push(`?${params.toString()}`);
-  };
+    const query: ProductQuery = {
+      page,
+      limit: 12,
+      sort,
+      ...(q ? { q } : {}),
+      ...(categoryId ? { categoryId } : {}),
+      ...(discounted ? { discounted: true } : {}),
+      ...(inStock ? { inStock: true } : {}),
+    };
+    getProducts(query)
+      .then((result) => {
+        if (cancelled) return;
+        setProducts(result.products);
+        setTotal(result.total);
+        setTotalPages(Math.max(1, result.totalPages));
+        setError("");
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setProducts([]);
+        setTotal(0);
+        setTotalPages(1);
+        setError(getErrorMessage(err, "Unable to load products."));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [q, categoryId, discounted, inStock, sort, page, reloadKey]);
 
-  const handleSearch = (e: React.FormEvent) => {
+  function submitSearch(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const newQuery = (e.target as HTMLFormElement).querySelector('input')?.value || '';
-    updateParams({
-      q: newQuery,
-      category,
-      page: '1',
-      limit: '12',
-    });
-  };
-
-  const handleCategoryChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const newCategory = e.target.value || '';
-    updateParams({
-      q: debouncedQuery,
-      category: newCategory,
-      page: '1',
-      limit: '12',
-    });
-  };
-
-  const handlePageChange = (newPage: number) => {
-    updateParams({
-      q: debouncedQuery,
-      category,
-      page: String(newPage),
-      limit: '12',
-    });
-  };
-
-  const handleResetFilters = () => {
-    router.push('/shop');
-  };
-
-  let products: ProductListItem[] = [];
-  let total = 0;
-
-  if (data) {
-    products = data.products || [];
-    total = data.totalProducts || 0;
+    const formData = new FormData(e.currentTarget);
+    const value = String(formData.get("q") ?? "").trim();
+    updateParams({ q: value, page: "1" });
+    setMobileFiltersOpen(false);
   }
 
-  if (isLoading && !data) {
-    return (
-      <div className="min-h-[600px] flex flex-col items-center justify-center py-12">
-        <Loader2 className="w-16 h-16 text-gray-400 mb-4" />
-        <span className="text-gray-600">Loading products...</span>
-      </div>
-    );
+  async function addToCart(product: Product) {
+    if (addingProductId) return;
+    if (!isCustomer && sessionRole && sessionRole !== "CUSTOMER") {
+      // Let shared handler show role-appropriate message.
+    }
+    setAddingProductId(product._id);
+    try {
+      const returnTo = `${pathname}${searchParams.toString() ? `?${searchParams.toString()}` : ""}`;
+      await handleAddToCart(product, 1, returnTo, (href) => router.push(href));
+    } finally {
+      setAddingProductId(null);
+    }
   }
 
-  if (isError && !data) {
-    return (
-      <div className="bg-red-100 text-red-800 p-6 rounded-lg max-w-md mx-auto mb-6">
-        <h3 className="font-medium mb-2">Error</h3>
-        <p className="text-sm">
-          {error instanceof Error ? error.message : 'Failed to load products. Please try again.'}
-        </p>
-        <button
-          onClick={() => window.location.reload()}
-          className="mt-4 inline-block px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
-        >
-          Retry
-        </button>
-      </div>
-    );
-  }
+  const hasFilters = Boolean(q || categoryId || discounted || inStock || sort !== "newest");
 
   return (
-    <div className="py-8">
-      <div className="max-w-7xl mx-auto px-4">
-        {/* Search and Filters */}
-        <section className="bg-white rounded-lg shadow-sm p-4 mb-6 border border-gray-200">
-          <form onSubmit={handleSearch} className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-            <div className="relative">
-              <svg
-                className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-              >
-                <path d="M21 21l-5-5c-.58-.58-.58-1.52 0-2.1l5-5c.58-.58 1.52-.58 2.1 0s.58 1.52 0 2.1l-5 5zM3 3h2v5H3V3zm16 0h2v5h-5v-5zm0 16h2v5h-5v-5zM3 21h2v5H3v-5zm16 0h2v5h-5v-5zm-6-6h2v5h-5V9zm0 14h2v5H3v-5z" />
-              </svg>
-              <input
-                type="text"
-                placeholder="Search products..."
-                defaultValue={debouncedQuery}
-                onChange={(e: React.ChangeEvent<HTMLInputElement>) => updateParams({
-                  q: e.target.value,
-                  category,
-                  page: '1',
-                  limit: '12',
-                })}
-                className="pl-10 w-full rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:outline-none py-3 px-4"
-                maxLength={100}
-              />
-            </div>
+    <main className="min-h-screen bg-[#fbfcf8] px-4 py-8 sm:px-6 sm:py-10">
+      <div className="mx-auto max-w-7xl">
+        <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div>
+            <p className="text-[11px] font-extrabold uppercase tracking-[.22em] text-[#6d8b5f]">GreenBasket marketplace</p>
+            <h1 className="mt-1 font-[family:var(--font-display)] text-3xl font-bold tracking-tight text-[#183221] sm:text-4xl">
+              Shop fresh groceries
+            </h1>
+            <p className="mt-2 max-w-2xl text-sm text-[#708272]">
+              Search real products from active stores, filter by category and offers, and add items to your cart.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setMobileFiltersOpen((v) => !v)}
+            className="inline-flex items-center gap-2 self-start rounded-full border border-[#d6e4d2] bg-white px-4 py-2.5 text-xs font-bold text-[#2c6b3c] lg:hidden"
+          >
+            <SlidersHorizontal size={14} /> Filters {hasFilters ? "• active" : ""}
+          </button>
+        </div>
 
-            <select
-              name="category"
-              value={category || ''}
-              onChange={handleCategoryChange}
-              className="rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:outline-none py-3 px-4 bg-white shadow-sm"
-            >
-              <option value="">All Categories</option>
-              <option value="fruits">Fruits</option>
-              <option value="vegetables">Vegetables</option>
-              <option value="dairy">Dairy</option>
-              <option value="bakery">Bakery</option>
-              <option value="meat">Meat</option>
-            </select>
-
-            <button
-              type="submit"
-              className="inline-flex items-center rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-            >
-              <svg
-                className="w-4 h-4 mr-2"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-              >
-                <path d="M10 6L8.59 2.29L5 9l5.41 5.41L10 13l6-6z" />
-              </svg>
-              Filter
-            </button>
-
-            <button
-              type="button"
-              onClick={handleResetFilters}
-              className="inline-flex items-center rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-300"
-            >
-              Reset
-            </button>
-          </form>
-        </section>
-
-        {/* Products Grid */}
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-          {isLoading && !products.length && (
-            <div className="col-span-full flex items-center justify-center py-12">
-              <Loader2 className="w-12 h-12 opacity-50" />
-              <span className="ml-2 text-gray-500">Loading products...</span>
-            </div>
-          )}
-          {data && data.products && data.products.length === 0 && (
-            <div className="col-span-full text-center py-12 text-gray-500">
-              <h3 className="font-medium mb-2">No products found</h3>
-              <p className="text-sm">
-                Try adjusting your search terms or filters.
-              </p>
-            </div>
-          )}
-          {products.map((product: ProductListItem) => (
-            <article
-              key={product.productId}
-              className={`group hover:translate-y-1 hover:shadow-lg transition-transform transition-shadow duration-300 rounded-lg border border-gray-100 overflow-hidden`}
-            >
-              <a
-                href={`/product/${product.productId}`}
-                className="block relative"
-              >
-                {/* Product Image */}
-                {product.images && product.images.length > 0 ? (
-                  <img
-                    src={`/api/v1/products/images/${product.images[0]}`}
-                    alt={product.name}
-                    className="w-full h-48 object-cover transition-opacity duration-300 group-hover:opacity-90"
-                  />
-                ) : (
-                  <div
-                    className="w-full h-48 bg-gray-100 flex items-center justify-center"
+        <div className="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
+          <aside className={`${mobileFiltersOpen ? "block" : "hidden"} h-fit lg:sticky lg:top-6 lg:block`}>
+            <div className="rounded-3xl border border-[#e6ede2] bg-white p-5 shadow-[0_8px_30px_rgba(25,55,31,.04)]">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="flex items-center gap-2 text-sm font-black text-[#203b27]">
+                  <Filter size={16} className="text-[#4f8a57]" /> Filters
+                </h2>
+                {hasFilters && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      router.replace(pathname);
+                    }}
+                    className="text-xs font-bold text-[#8a4a44] hover:underline"
                   >
-                    <svg
-                      className="w-12 h-12 text-gray-300"
-                      viewBox="0 0 24 24"
-                      fill="currentColor"
+                    Clear all
+                  </button>
+                )}
+              </div>
+
+              <form onSubmit={submitSearch} className="mt-4">
+                <label htmlFor="shop-search" className="mb-2 block text-xs font-extrabold uppercase tracking-wide text-[#6d806f]">
+                  Search
+                </label>
+                <div className="relative">
+                  <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#7a8e7c]" />
+                  <input
+                    key={q}
+                    id="shop-search"
+                    name="q"
+                    type="text"
+                    defaultValue={q}
+                    placeholder="Search products..."
+                    className="h-11 w-full rounded-xl border border-[#dce8d9] bg-[#fbfdf9] pl-9 pr-3 text-sm text-[#203b27] outline-none focus:border-[#548B5D] focus:ring-4 focus:ring-[#548B5D]/10"
+                  />
+                </div>
+                <button type="submit" className="mt-3 inline-flex w-full items-center justify-center rounded-full bg-[#28733a] px-4 py-2.5 text-xs font-extrabold text-white hover:bg-[#1f5d2f]">
+                  Apply search
+                </button>
+              </form>
+
+              <div className="mt-5">
+                <label htmlFor="shop-category" className="mb-2 block text-xs font-extrabold uppercase tracking-wide text-[#6d806f]">
+                  Category
+                </label>
+                <select
+                  id="shop-category"
+                  value={categoryId}
+                  onChange={(e) => updateParams({ categoryId: e.target.value || null })}
+                  className="h-11 w-full rounded-xl border border-[#dce8d9] bg-[#fbfdf9] px-3 text-sm font-semibold text-[#203b27] outline-none focus:border-[#548B5D]"
+                >
+                  <option value="">All categories</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="mt-5">
+                <label htmlFor="shop-sort" className="mb-2 block text-xs font-extrabold uppercase tracking-wide text-[#6d806f]">
+                  Sort by
+                </label>
+                <select
+                  id="shop-sort"
+                  value={sort}
+                  onChange={(e) => updateParams({ sort: e.target.value })}
+                  className="h-11 w-full rounded-xl border border-[#dce8d9] bg-[#fbfdf9] px-3 text-sm font-semibold text-[#203b27] outline-none focus:border-[#548B5D]"
+                >
+                  {SORT_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="mt-5 space-y-3 border-t border-[#eef3eb] pt-5">
+                <label className="flex items-center gap-3 text-sm font-semibold text-[#3f5a46]">
+                  <input
+                    type="checkbox"
+                    checked={discounted}
+                    onChange={(e) => updateParams({ discounted: e.target.checked ? "true" : null })}
+                    className="h-4 w-4 rounded border-[#c9d8c4] accent-[#28733a]"
+                  />
+                  Discounted only
+                </label>
+                <label className="flex items-center gap-3 text-sm font-semibold text-[#3f5a46]">
+                  <input
+                    type="checkbox"
+                    checked={inStock}
+                    onChange={(e) => updateParams({ inStock: e.target.checked ? "true" : null })}
+                    className="h-4 w-4 rounded border-[#c9d8c4] accent-[#28733a]"
+                  />
+                  In stock only
+                </label>
+              </div>
+            </div>
+          </aside>
+
+          <section className="min-w-0">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-[#708272]">
+                {loading ? "Loading products..." : `${total} product${total === 1 ? "" : "s"} found`}
+                {q ? <span className="font-semibold text-[#3f5a46]"> for “{q}”</span> : ""}
+              </p>
+              {q && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateParams({ q: null });
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#eadedd] bg-white px-3 py-1.5 text-xs font-bold text-[#8a4a44]"
+                >
+                  <X size={13} /> Clear search
+                </button>
+              )}
+            </div>
+
+            {loading ? (
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {Array.from({ length: 9 }).map((_, i) => (
+                  <div key={i} className="h-96 animate-pulse rounded-3xl border border-[#e6ede2] bg-white" />
+                ))}
+              </div>
+            ) : error ? (
+              <div className="rounded-3xl border border-[#f0d8d2] bg-[#fff8f6] p-8 text-center">
+                <AlertCircle size={30} className="mx-auto mb-3 text-[#b45b4c]" />
+                <h2 className="font-extrabold text-[#693c35]">Could not load products</h2>
+                <p className="mt-2 text-sm text-[#92665e]">{error}</p>
+                <button
+                  type="button"
+                  onClick={() => setReloadKey((k) => k + 1)}
+                  className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#28733a] px-5 py-3 text-sm font-bold text-white"
+                >
+                  <RefreshCw size={15} /> Try again
+                </button>
+              </div>
+            ) : products.length === 0 ? (
+              <div className="rounded-3xl border border-dashed border-[#d8e5d5] bg-white px-6 py-16 text-center">
+                <ShoppingBasket size={32} className="mx-auto mb-3 text-[#80a681]" />
+                <h2 className="font-extrabold text-[#2a4330]">No products found</h2>
+                <p className="mt-2 text-sm text-[#829084]">
+                  Try a different search, category, or remove filters.
+                </p>
+                {hasFilters && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      router.replace(pathname);
+                    }}
+                    className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#28733a] px-5 py-2.5 text-sm font-bold text-white"
+                  >
+                    Clear filters
+                  </button>
+                )}
+              </div>
+            ) : (
+              <>
+                <motion.div
+                  initial={reducedMotion ? false : { opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+                >
+                  {products.map((product) => (
+                    <ProductCard
+                      key={product._id}
+                      product={product}
+                      adding={addingProductId === product._id}
+                      onAdd={(p) => void addToCart(p)}
+                    />
+                  ))}
+                </motion.div>
+
+                {totalPages > 1 && (
+                  <div className="mt-8 flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => updateParams({ page: String(Math.max(1, page - 1)) })}
+                      disabled={page <= 1}
+                      className="rounded-full border border-[#d6e4d2] bg-white px-4 py-2 text-xs font-bold text-[#2c6b3c] disabled:opacity-45"
                     >
-                      <path d="M21 21l-5-5c-.58-.58-.58-1.52 0-2.1l5-5c.58-.58 1.52-.58 2.1 0s.58 1.52 0 2.1l-5 5zM3 3h2v5H3V3zm16 0h2v5h-5v-5zm0 16h2v5h-5v-5zm-6-6h2v5h-5V9zm0 14h2v5H3v-5z" />
-                    </svg>
+                      Previous
+                    </button>
+                    <span className="px-3 text-xs font-semibold text-[#708272]">
+                      Page {page} of {totalPages}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => updateParams({ page: String(Math.min(totalPages, page + 1)) })}
+                      disabled={page >= totalPages}
+                      className="rounded-full border border-[#d6e4d2] bg-white px-4 py-2 text-xs font-bold text-[#2c6b3c] disabled:opacity-45"
+                    >
+                      Next
+                    </button>
                   </div>
                 )}
-
-                <div className="p-3">
-                  <h4 className="font-medium text-gray-900 line-clamp-2">{product.name}</h4>
-                  <p className="text-xs text-gray-500 line-clamp-1 mt-1">{product.description || ''}</p>
-                </div>
-
-                <div className="p-3 border-t border-gray-100">
-                  <p className="text-lg font-bold text-gray-900">
-                    ৳ {product.price.toLocaleString()}
-                  </p>
-                  {product.discountPrice && product.discountPrice < product.price && (
-                    <p className="text-xs text-gray-400 line-through ml-1">
-                      ৳ {product.price.toLocaleString()}
-                    </p>
-                  )}
-                  {product.discountPrice && (
-                    <p className="text-xs font-medium text-green-600 ml-1">
-                      ৳ {product.discountPrice.toLocaleString()}
-                    </p>
-                  )}
-                </div>
-              </a>
-            </article>
-          ))}
-
-          {/* Pagination */}
-          {data && data.totalProducts > 0 && (
-            <div className="mt-8 flex justify-center items-center">
-              <nav aria-label="Product pagination">
-                <ul className="flex gap-2">
-                  {/* Previous page */}
-                  {page > 1 && (
-                    <li>
-                      <button
-                        onClick={() => handlePageChange(page - 1)}
-                        className={`px-4 py-2 rounded-lg border border-gray-300 text-sm font-medium ${
-                          page === 1 ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-50'
-                        }`}
-                        disabled={page <= 1}
-                        aria-label="Previous page"
-                      >
-                        Previous
-                      </button>
-                    </li>
-                  )}
-
-                  {/* Page numbers */}
-                  {total > 0 && (
-                    <>
-                      {Array.from({ length: Math.min(Math.ceil(total / 12), 10) }, (_, i) => i + 1).map(
-                        (pageNum) => (
-                          <li key={pageNum}>
-                            <button
-                              onClick={() => handlePageChange(pageNum)}
-                              className={`px-4 py-2 rounded-lg border ${
-                                page === pageNum ? 'bg-blue-600 text-white' : 'border-gray-300 text-gray-600'
-                              } focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600`}
-                              aria-label={`Go to page ${pageNum}`}
-                            >
-                              {pageNum}
-                            </button>
-                          </li>
-                        )
-                      )}
-                    </>
-                  )}
-
-                  {/* Next page */}
-                  {page * 12 < total && (
-                    <li>
-                      <button
-                        onClick={() => handlePageChange(page + 1)}
-                        className={`px-4 py-2 rounded-lg border border-gray-300 text-sm font-medium ${
-                          page * 12 >= total ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-50'
-                        }`}
-                        disabled={page * 12 >= total}
-                        aria-label="Next page"
-                      >
-                        Next
-                      </button>
-                    </li>
-                  )}
-                </ul>
-              </nav>
-            </div>
-          )}
-        </section>
+              </>
+            )}
+          </section>
+        </div>
       </div>
-    </div>
+    </main>
+  );
+}
+
+export default function ShopPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="grid min-h-[70vh] place-items-center bg-[#fbfcf8] px-5">
+          <div className="flex items-center gap-3 text-sm font-bold text-[#58715a]">
+            <Loader2 size={20} className="animate-spin text-[#28733a]" /> Loading shop...
+          </div>
+        </main>
+      }
+    >
+      <ShopContent />
+    </Suspense>
   );
 }

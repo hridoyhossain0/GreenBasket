@@ -54,9 +54,12 @@ export default function Navbar() {
   const isAuthenticated = Boolean(sessionUser);
   const role = sessionUser?.role;
   const isCustomer = isAuthenticated && role === "CUSTOMER";
+  const isKnownRole = role === "CUSTOMER" || role === "STORE_MANAGER" || role === "ADMIN";
+  // Hide cart for privileged roles; if role is missing (stale session), hide cart to avoid misleading UI.
   const showCart = !isAuthenticated || isCustomer;
   const cartHref = isAuthenticated ? "/cart" : signInHref("/cart");
   const dashboardHref = dashboardForRole(role);
+  const roleDisplay = roleLabel(role);
 
   const closeMenu = () => {
     setMobileOpen(false);
@@ -422,6 +425,10 @@ export default function Navbar() {
                 <div className="border-t border-[#E9EDE5] pt-4">
                   {isAuthenticated ? (
                     <div className="space-y-2">
+                      <div className="rounded-xl bg-[#F4F8F1] px-4 py-3">
+                        <p className="truncate text-sm font-bold text-[#214F34]">{sessionUser?.name || "My account"}</p>
+                        <p className="mt-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#5f7a61]">{roleLabel(role)}</p>
+                      </div>
                       <Link
                         href={dashboardHref}
                         onClick={closeMenu}
